@@ -107,17 +107,23 @@ static void FreeUnusedLookPalettes(void)
 // the default colours instead of flickering or wearing someone else's.
 static EWRAM_DATA u32 sNextFreeAt = 0;
 
+// The game's own effects (tall grass, water, ash, doors...) load a palette
+// the first time they are seen, so a few slots always stay free for them:
+// without that, a crowd of looks leaves the grass with someone else's colours.
+#define LOOK_RESERVED_SLOTS 4
+
 static u8 LoadLookPalette(const struct SpritePalette *sp)
 {
-    u8 idx = LoadSpritePalette(sp);
-
-    if (idx == 0xFF && gMain.vblankCounter1 >= sNextFreeAt)
+    if (IndexOfSpritePaletteTag(sp->tag) != 0xFF)
+        return LoadSpritePalette(sp);
+    if (CountFreeSpritePalettes() <= LOOK_RESERVED_SLOTS && gMain.vblankCounter1 >= sNextFreeAt)
     {
         sNextFreeAt = gMain.vblankCounter1 + 30;
         FreeUnusedLookPalettes();
-        idx = LoadSpritePalette(sp);
     }
-    return idx;
+    if (CountFreeSpritePalettes() <= LOOK_RESERVED_SLOTS)
+        return 0xFF;
+    return LoadSpritePalette(sp);
 }
 
 u8 PlayerLook_Pack(void)

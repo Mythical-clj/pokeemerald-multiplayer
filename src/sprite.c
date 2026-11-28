@@ -1630,6 +1630,19 @@ u8 AllocSpritePalette(u16 tag)
     }
 }
 
+// How many of the 16 sprite palette slots nobody is using.
+u8 CountFreeSpritePalettes(void)
+{
+    u8 i, n = 0;
+
+    for (i = gReservedSpritePaletteCount; i < 16; i++)
+    {
+        if (sSpritePaletteTags[i] == TAG_NONE)
+            n++;
+    }
+    return n;
+}
+
 u8 IndexOfSpritePaletteTag(u16 tag)
 {
     u8 i;
