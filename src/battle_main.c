@@ -2115,7 +2115,7 @@ static u8 CreateNPCTrainerParty(struct Pokemon *party, u16 trainerNum, bool8 fir
 // A second Pokémon for a trainer who has only one: another species of the
 // same type with the closest total of base stats, at the same level. It
 // depends only on the first Pokémon, so both games pick the same one.
-static void MakeSimilarMon(struct Pokemon *dest, const struct Pokemon *src)
+static void MakeSimilarMon(struct Pokemon *dest, struct Pokemon *src)
 {
     u16 species = GetMonData(src, MON_DATA_SPECIES);
     u8 level = GetMonData(src, MON_DATA_LEVEL);
