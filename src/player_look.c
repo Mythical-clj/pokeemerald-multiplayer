@@ -108,9 +108,9 @@ static void FreeUnusedLookPalettes(void)
 static EWRAM_DATA u32 sNextFreeAt = 0;
 
 // The game's own effects (tall grass, water, ash, doors...) load a palette
-// the first time they are seen, so a few slots always stay free for them:
+// the first time they are seen, so two slots always stay free for them:
 // without that, a crowd of looks leaves the grass with someone else's colours.
-#define LOOK_RESERVED_SLOTS 4
+#define LOOK_RESERVED_SLOTS 2
 
 static u8 LoadLookPalette(const struct SpritePalette *sp)
 {
