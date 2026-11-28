@@ -355,7 +355,7 @@ void BattleAI_SetupAIData(u8 defaultScoreMoves)
         if (gBitTable[i] & moveLimitations)
             AI_THINKING_STRUCT->score[i] = 0;
 
-        AI_THINKING_STRUCT->simulatedRNG[i] = 100 - (Random2() % 16);
+        AI_THINKING_STRUCT->simulatedRNG[i] = 100 - (AiRandom() % 16);
     }
 
     gBattleResources->AI_ScriptsStack->size = 0;
@@ -364,7 +364,7 @@ void BattleAI_SetupAIData(u8 defaultScoreMoves)
     // Decide a random target battler in doubles.
     if (gBattleTypeFlags & BATTLE_TYPE_DOUBLE)
     {
-        gBattlerTarget = (Random2() & BIT_FLANK) + BATTLE_OPPOSITE(GetBattlerSide(gActiveBattler));
+        gBattlerTarget = (AiRandom() & BIT_FLANK) + BATTLE_OPPOSITE(GetBattlerSide(gActiveBattler));
         if (gAbsentBattlerFlags & gBitTable[gBattlerTarget])
             gBattlerTarget ^= BIT_FLANK;
     }
@@ -459,7 +459,7 @@ static u8 ChooseMoveOrAction_Singles(void)
             }
         }
     }
-    return consideredMoveArray[Random2() % numOfBestMoves];
+    return consideredMoveArray[AiRandom() % numOfBestMoves];
 }
 
 static u8 ChooseMoveOrAction_Doubles(void)
@@ -550,7 +550,7 @@ static u8 ChooseMoveOrAction_Doubles(void)
                         }
                     }
                 }
-                actionOrMoveIndex[i] = mostViableMovesIndices[Random2() % mostViableMovesNo];
+                actionOrMoveIndex[i] = mostViableMovesIndices[AiRandom() % mostViableMovesNo];
                 bestMovePointsForTarget[i] = mostViableMovesScores[0];
 
                 // Don't use a move against ally if it has less than 100 points.
@@ -582,7 +582,7 @@ static u8 ChooseMoveOrAction_Doubles(void)
         }
     }
 
-    gBattlerTarget = mostViableTargetsArray[Random2() % mostViableTargetsNo];
+    gBattlerTarget = mostViableTargetsArray[AiRandom() % mostViableTargetsNo];
     return actionOrMoveIndex[gBattlerTarget];
 }
 
@@ -679,7 +679,7 @@ void ClearBattlerItemEffectHistory(u8 battler)
 
 static void Cmd_if_random_less_than(void)
 {
-    u16 random = Random2();
+    u16 random = AiRandom();
 
     if (random % 256 < gAIScriptPtr[1])
         gAIScriptPtr = T1_READ_PTR(gAIScriptPtr + 2);
@@ -689,7 +689,7 @@ static void Cmd_if_random_less_than(void)
 
 static void Cmd_if_random_greater_than(void)
 {
-    u16 random = Random2();
+    u16 random = AiRandom();
 
     if (random % 256 > gAIScriptPtr[1])
         gAIScriptPtr = T1_READ_PTR(gAIScriptPtr + 2);
@@ -699,7 +699,7 @@ static void Cmd_if_random_greater_than(void)
 
 static void Cmd_if_random_equal(void)
 {
-    u16 random = Random2();
+    u16 random = AiRandom();
 
     if (random % 256 == gAIScriptPtr[1])
         gAIScriptPtr = T1_READ_PTR(gAIScriptPtr + 2);
@@ -709,7 +709,7 @@ static void Cmd_if_random_equal(void)
 
 static void Cmd_if_random_not_equal(void)
 {
-    u16 random = Random2();
+    u16 random = AiRandom();
 
     if (random % 256 != gAIScriptPtr[1])
         gAIScriptPtr = T1_READ_PTR(gAIScriptPtr + 2);
@@ -1397,7 +1397,7 @@ static void Cmd_get_ability(void)
             if (gSpeciesInfo[gBattleMons[battler].species].abilities[1] != ABILITY_NONE)
             {
                 // AI has no knowledge of opponent, so it guesses which ability.
-                if (Random2() & 1)
+                if (AiRandom() & 1)
                     AI_THINKING_STRUCT->funcResult = gSpeciesInfo[gBattleMons[battler].species].abilities[0];
                 else
                     AI_THINKING_STRUCT->funcResult = gSpeciesInfo[gBattleMons[battler].species].abilities[1];
@@ -2047,7 +2047,7 @@ static void Cmd_if_random_safari_flee(void)
 {
     u8 safariFleeRate = gBattleStruct->safariEscapeFactor * 5; // Safari flee rate, from 0-20.
 
-    if ((u8)(Random2() % 100) < safariFleeRate)
+    if ((u8)(AiRandom() % 100) < safariFleeRate)
         gAIScriptPtr = T1_READ_PTR(gAIScriptPtr + 1);
     else
         gAIScriptPtr += 5;

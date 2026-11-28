@@ -1242,7 +1242,10 @@ void RemoteBattle_GiveUpOnRemote(void)
 void RemoteBattle_ApplySeed(void)
 {
     if (gRemoteHumanBattle)
+    {
         gRngValue = sSeed;
+        gAiRngValue = sSeed ^ 0x6D2B79F5;
+    }
 }
 
 void RemoteBattle_BattleTick(void)

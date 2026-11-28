@@ -696,6 +696,8 @@ static void CB2_InitBattleInternal(void)
         SetMainCallback2(CB2_HandleStartBattle);
 
     RemoteSpectate_NpcBattleBegin();
+    if (!gRemoteHumanBattle)
+        gAiRngValue = Random() | ((u32)Random() << 16);
     if (!(gBattleTypeFlags & (BATTLE_TYPE_LINK | BATTLE_TYPE_RECORDED)))
     {
         // With a human partner both games draw the same trainer team.
