@@ -1845,6 +1845,13 @@ static void CB2_VersusDone(void)
     SetMainCallback2(CB2_ReturnToFieldContinueScriptPlayMapMusic);
 }
 
+// A friendly battle is a double battle when both players have two or more
+// Pokémon, otherwise a single battle.
+bool8 RemoteBattle_VersusIsDouble(u8 mine, u8 theirs)
+{
+    return mine >= 2 && theirs >= 2;
+}
+
 bool8 RemoteBattle_BeginVersus(const struct VersusRequest *request)
 {
     struct PeerTeam *peer;
@@ -1889,7 +1896,15 @@ bool8 RemoteBattle_BeginVersus(const struct VersusRequest *request)
 
     gTrainerBattleOpponent_A = TRAINER_SAWYER_1;
     gTrainerBattleOpponent_B = 0;
-    gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLE;
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER;
+    {
+        u8 theirCount = 0;
+
+        for (i = 0; i < SEND_SIZE; i++)
+            theirCount += GetMonData(&sVersusEnemy[i], MON_DATA_SPECIES) != SPECIES_NONE;
+        if (RemoteBattle_VersusIsDouble(sSendCount, theirCount))
+            gBattleTypeFlags |= BATTLE_TYPE_DOUBLE;
+    }
     gMain.savedCallback = CB2_VersusDone;
     LockPlayerFieldControls();
     ScriptContext_Stop();

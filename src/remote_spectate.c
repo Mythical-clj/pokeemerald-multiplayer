@@ -1278,7 +1278,18 @@ static void LaunchBattle(void)
     gRecordedBattleRngSeed = seed;
     gTrainerBattleOpponent_A = TRAINER_SAWYER_1;
     gTrainerBattleOpponent_B = 0;
-    gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLE | BATTLE_TYPE_RECORDED;
+    gBattleTypeFlags = BATTLE_TYPE_TRAINER | BATTLE_TYPE_RECORDED;
+    {
+        u8 mineCount = 0, theirCount = 0;
+
+        for (i = 0; i < 4; i++)
+        {
+            mineCount += GetMonData(&gPlayerParty[i], MON_DATA_SPECIES) != SPECIES_NONE;
+            theirCount += GetMonData(&gEnemyParty[i], MON_DATA_SPECIES) != SPECIES_NONE;
+        }
+        if (RemoteBattle_VersusIsDouble(mineCount, theirCount))
+            gBattleTypeFlags |= BATTLE_TYPE_DOUBLE;
+    }
     gPreBattleCallback1 = gMain.callback1;
     gMain.savedCallback = CB2_SpectateDone;
     sLaunched = TRUE;

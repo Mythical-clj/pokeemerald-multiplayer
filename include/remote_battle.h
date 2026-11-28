@@ -72,6 +72,7 @@ bool8 RemoteBattle_BeginVersus(const struct VersusRequest *request);
 u8 RemoteBattle_GetTeamTag(void);
 extern bool8 gRemoteVersus;         // the opponent is a person, both games run the battle
 void RemoteBattle_FillVersusParty(void);
+bool8 RemoteBattle_VersusIsDouble(u8 mine, u8 theirs);
 bool8 RemoteBattle_TieRoll(void);
 u8 RemoteBattle_VersusTrainerPic(void);
 const u8 *RemoteBattle_VersusClassName(void);
