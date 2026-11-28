@@ -2112,6 +2112,44 @@ static u8 CreateNPCTrainerParty(struct Pokemon *party, u16 trainerNum, bool8 fir
 
 // A single trainer fights alongside themselves in a battle with a remote
 // partner: their team is dealt out, one Pokémon to each opponent in turn.
+// A second Pokémon for a trainer who has only one: another species of the
+// same type with the closest total of base stats, at the same level. It
+// depends only on the first Pokémon, so both games pick the same one.
+static void MakeSimilarMon(struct Pokemon *dest, const struct Pokemon *src)
+{
+    u16 species = GetMonData(src, MON_DATA_SPECIES);
+    u8 level = GetMonData(src, MON_DATA_LEVEL);
+    u16 best = SPECIES_NONE;
+    u16 bestDiff = 0xFFFF;
+    u16 cand, total, mine, diff;
+
+    mine = gSpeciesInfo[species].baseHP + gSpeciesInfo[species].baseAttack
+         + gSpeciesInfo[species].baseDefense + gSpeciesInfo[species].baseSpeed
+         + gSpeciesInfo[species].baseSpAttack + gSpeciesInfo[species].baseSpDefense;
+    for (cand = 1; cand <= SPECIES_CHIMECHO; cand++)
+    {
+        if (cand == species || (cand > SPECIES_CELEBI && cand < SPECIES_TREECKO))
+            continue;
+        if (gSpeciesInfo[cand].types[0] != gSpeciesInfo[species].types[0])
+            continue;
+        total = gSpeciesInfo[cand].baseHP + gSpeciesInfo[cand].baseAttack
+              + gSpeciesInfo[cand].baseDefense + gSpeciesInfo[cand].baseSpeed
+              + gSpeciesInfo[cand].baseSpAttack + gSpeciesInfo[cand].baseSpDefense;
+        diff = total > mine ? total - mine : mine - total;
+        if (diff < bestDiff)
+        {
+            bestDiff = diff;
+            best = cand;
+        }
+    }
+    if (best == SPECIES_NONE)
+    {
+        *dest = *src;
+        return;
+    }
+    CreateMon(dest, best, level, 0, FALSE, 0, OT_ID_RANDOM_NO_SHINY, 0);
+}
+
 static void SplitTrainerPartyOverOpponents(void)
 {
     struct Pokemon whole[PARTY_SIZE];
@@ -2124,9 +2162,9 @@ static void SplitTrainerPartyOverOpponents(void)
 
     for (i = 0; i < PARTY_SIZE; i++)
         whole[i] = gEnemyParty[i];
-    // A trainer with a single Pokémon sends out a copy for the second slot.
+    // A trainer with a single Pokémon sends out a similar one for the second slot.
     if (GetMonData(&whole[1], MON_DATA_SPECIES) == SPECIES_NONE)
-        whole[1] = whole[0];
+        MakeSimilarMon(&whole[1], &whole[0]);
     ZeroEnemyPartyMons();
     for (i = 0; i < PARTY_SIZE; i++)
         gEnemyParty[(i & 1) ? PARTY_SIZE / 2 + i / 2 : i / 2] = whole[i];
