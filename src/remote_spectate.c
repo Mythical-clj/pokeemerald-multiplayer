@@ -19,6 +19,7 @@
 #include "script.h"
 #include "sound.h"
 #include "sprite.h"
+#include "pokemon_icon.h"
 #include "string_util.h"
 #include "task.h"
 #include "text.h"
@@ -942,7 +943,7 @@ static const u8 sText_Watching[] = _("Watching ");
 static const u8 sText_StopHint[] = _("B: Stop");
 static const u8 sText_Lv[] = _("Lv");
 static const u8 sText_Slash[] = _("/");
-static const u8 sText_Waiting[] = _("Loading the battle...");
+static const u8 sText_Waiting[] = _("Getting the battle ready...");
 static const u8 sText_Over[] = _("The battle is over.");
 static const u8 sText_Slp[] = _("SLP");
 static const u8 sText_Psn[] = _("PSN");
@@ -970,29 +971,59 @@ static void PrintAt(const u8 *text, u16 x, u16 y)
     AddTextPrinterParameterized4(0, FONT_NORMAL, x, y, 0, 0, color, 0, text);
 }
 
-static void DrawMonRow(u8 battler, u16 y, bool8 own)
+#define CARD_W      120
+
+static EWRAM_DATA u8 sIconSprite[4] = {0};
+static EWRAM_DATA u16 sIconSpecies[4] = {0};
+
+static void ClearIcons(void)
+{
+    u8 i;
+
+    for (i = 0; i < 4; i++)
+    {
+        if (sIconSpecies[i] != SPECIES_NONE)
+            FreeAndDestroyMonIconSprite(&gSprites[sIconSprite[i]]);
+        sIconSpecies[i] = SPECIES_NONE;
+    }
+}
+
+// One Pokemon of the teams page: its icon, name, level, condition and HP bar.
+static void DrawMonCard(u8 battler, u8 column, u16 y, bool8 own)
 {
     const struct ViewMon *v = &sView[battler];
+    u16 x = column * CARD_W;
     u8 buf[24];
     u8 *p;
     u16 fill;
     u8 color;
 
+    if (v->species != sIconSpecies[battler])
+    {
+        if (sIconSpecies[battler] != SPECIES_NONE)
+            FreeAndDestroyMonIconSprite(&gSprites[sIconSprite[battler]]);
+        sIconSpecies[battler] = SPECIES_NONE;
+        if (v->species != SPECIES_NONE)
+        {
+            sIconSprite[battler] = CreateMonIconNoPersonality(v->species, SpriteCB_MonIcon, x + 16, y + 16, 0, FALSE);
+            sIconSpecies[battler] = v->species;
+        }
+    }
     if (v->species == SPECIES_NONE)
         return;
-    PrintAt(gSpeciesNames[v->species], 0, y);
+    PrintAt(gSpeciesNames[v->species], x + 34, y);
     p = StringCopy(buf, sText_Lv);
-    ConvertIntToDecimalStringN(p, v->level, STR_CONV_MODE_LEFT_ALIGN, 3);
-    PrintAt(buf, 80, y);
+    p = ConvertIntToDecimalStringN(p, v->level, STR_CONV_MODE_LEFT_ALIGN, 3);
     switch (v->status)
     {
-    case 1: PrintAt(sText_Slp, 112, y); break;
-    case 2: PrintAt(sText_Psn, 112, y); break;
-    case 3: PrintAt(sText_Brn, 112, y); break;
-    case 4: PrintAt(sText_Par, 112, y); break;
-    case 5: PrintAt(sText_Frz, 112, y); break;
+    case 1: StringCopy(p, sText_Slp); break;
+    case 2: StringCopy(p, sText_Psn); break;
+    case 3: StringCopy(p, sText_Brn); break;
+    case 4: StringCopy(p, sText_Par); break;
+    case 5: StringCopy(p, sText_Frz); break;
     }
-    FillWindowPixelRect(0, PIXEL_FILL(COL_BAR_BG), 142, y + 4, 40, 6);
+    PrintAt(buf, x + 34, y + 12);
+    FillWindowPixelRect(0, PIXEL_FILL(COL_BAR_BG), x + 34, y + 27, 40, 6);
     fill = v->maxHp != 0 ? (v->hp * 40) / v->maxHp : 0;
     if (fill == 0 && v->hp != 0)
         fill = 1;
@@ -1003,13 +1034,13 @@ static void DrawMonRow(u8 battler, u16 y, bool8 own)
     else
         color = COL_RED;
     if (fill != 0)
-        FillWindowPixelRect(0, PIXEL_FILL(color), 142, y + 4, fill, 6);
+        FillWindowPixelRect(0, PIXEL_FILL(color), x + 34, y + 27, fill, 6);
     if (own)
     {
         p = ConvertIntToDecimalStringN(buf, v->hp, STR_CONV_MODE_LEFT_ALIGN, 3);
         p = StringCopy(p, sText_Slash);
         ConvertIntToDecimalStringN(p, v->maxHp, STR_CONV_MODE_LEFT_ALIGN, 3);
-        PrintAt(buf, 186, y);
+        PrintAt(buf, x + 78, y + 24);
     }
 }
 
@@ -1025,12 +1056,12 @@ static void Redraw(void)
     PrintAt(sText_StopHint, 190, 0);
 
     PrintAt(sOppName, 0, 20);
-    DrawMonRow(1, 36, FALSE);
-    DrawMonRow(3, 52, FALSE);
+    DrawMonCard(1, 0, 36, FALSE);
+    DrawMonCard(3, 1, 36, FALSE);
     FillWindowPixelRect(0, PIXEL_FILL(COL_SHADOW), 0, 74, 240, 1);
     PrintAt(sTargetName, 0, 80);
-    DrawMonRow(0, 96, TRUE);
-    DrawMonRow(2, 112, TRUE);
+    DrawMonCard(0, 0, 96, TRUE);
+    DrawMonCard(2, 1, 96, TRUE);
     FillWindowPixelRect(0, PIXEL_FILL(COL_SHADOW), 0, 132, 240, 1);
     if (sOver)
         PrintAt(sText_Over, 0, 136);
@@ -1227,6 +1258,8 @@ static void LaunchBattle(void)
     u8 i;
     u16 j;
 
+    ClearIcons();
+    FreeMonIconPalettes();
     if (buf[4] & 8)
     {
         LaunchNpcBattle(buf);
@@ -1335,6 +1368,13 @@ static void CB2_Spectate(void)
         ResetPaletteFade();
         ResetSpriteData();
         ResetTasks();
+        {
+            u8 k;
+
+            for (k = 0; k < 4; k++)
+                sIconSpecies[k] = SPECIES_NONE;
+        }
+        LoadMonIconPalettes();
         ResetBgsAndClearDma3BusyFlags(0);
         InitBgsFromTemplates(0, sSpecBgTemplates, ARRAY_COUNT(sSpecBgTemplates));
         sTilemap = Alloc(BG_SCREEN_SIZE);
@@ -1391,6 +1431,8 @@ static void CB2_Spectate(void)
         if (!gPaletteFade.active)
         {
             sWatching = FALSE;
+            ClearIcons();
+            FreeMonIconPalettes();
             RecordedBattle_LiveEnd();
             FreeAllWindowBuffers();
             Free(sTilemap);
