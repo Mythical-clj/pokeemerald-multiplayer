@@ -237,6 +237,41 @@ static u8 BaseKind(u16 paletteTag)
     return 0xFF;
 }
 
+// When no slot is left for a look, the palette already loaded on the map
+// whose colours are closest to the wanted ones is used instead (another
+// player's look of the same body, or the plain palette).
+static u8 NearestLoadedLook(const u16 *want, u8 kind, u16 plainTag)
+{
+    u8 best = 0xFF;
+    u32 bestDiff = 0xFFFFFFFF;
+    u8 p, i;
+
+    for (p = 0; p <= 32; p++)
+    {
+        u16 tag = p == 32 ? plainTag : LOOK_PAL_TAG_BASE + kind * 32 + p;
+        u8 idx = IndexOfSpritePaletteTag(tag);
+        u32 diff = 0;
+
+        if (idx == 0xFF || p == 0)
+            continue;
+        for (i = 1; i < 16; i++)
+        {
+            u16 a = want[i], b = gPlttBufferUnfaded[OBJ_PLTT_ID(idx) + i];
+            s16 dr = (a & 0x1F) - (b & 0x1F);
+            s16 dg = ((a >> 5) & 0x1F) - ((b >> 5) & 0x1F);
+            s16 db = ((a >> 10) & 0x1F) - ((b >> 10) & 0x1F);
+
+            diff += dr * dr + dg * dg + db * db;
+        }
+        if (diff < bestDiff)
+        {
+            bestDiff = diff;
+            best = idx;
+        }
+    }
+    return best;
+}
+
 void PlayerLook_ApplyToObject(struct ObjectEvent *object, u8 packed)
 {
     const struct ObjectEventGraphicsInfo *info;
@@ -279,8 +314,8 @@ void PlayerLook_ApplyToObject(struct ObjectEvent *object, u8 packed)
         idx = LoadLookPalette(&sp);
         if (idx == 0xFF)
         {
-            // No slot for this look: show the plain palette.
-            idx = IndexOfSpritePaletteTag(info->paletteTag);
+            // No slot for this look: the closest palette already loaded.
+            idx = NearestLoadedLook(buf, kind, info->paletteTag);
             if (idx != 0xFF && sprite->oam.paletteNum != idx)
                 sprite->oam.paletteNum = idx;
             return;
