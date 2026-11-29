@@ -3546,7 +3546,7 @@ static void Cmd_checkteamslost(void)
         return;
 
     // Get total HP for the player's party to determine if the player has lost
-    if (gBattleTypeFlags & BATTLE_TYPE_INGAME_PARTNER && gPartnerTrainerId == TRAINER_STEVEN_PARTNER && !gRemoteHumanBattle)
+    if (gBattleTypeFlags & BATTLE_TYPE_INGAME_PARTNER && gPartnerTrainerId == TRAINER_STEVEN_PARTNER)
     {
         // In multi battle with Steven, skip his Pokémon
         for (i = 0; i < MULTI_PARTY_SIZE; i++)
@@ -3568,6 +3568,28 @@ static void Cmd_checkteamslost(void)
     }
     if (HP_count == 0)
         gBattleOutcome |= B_OUTCOME_LOST;
+    if (gRemoteHumanBattle && (gBattleTypeFlags & BATTLE_TYPE_INGAME_PARTNER))
+    {
+        // Fighting together: the team loses as soon as either player has
+        // no Pokemon left standing.
+        s32 half;
+
+        for (half = 0; half < 2; half++)
+        {
+            u16 alive = 0, present = 0;
+
+            for (i = half * MULTI_PARTY_SIZE; i < (half + 1) * MULTI_PARTY_SIZE; i++)
+            {
+                if (GetMonData(&gPlayerParty[i], MON_DATA_SPECIES) && !GetMonData(&gPlayerParty[i], MON_DATA_IS_EGG))
+                {
+                    present++;
+                    alive += GetMonData(&gPlayerParty[i], MON_DATA_HP);
+                }
+            }
+            if (present != 0 && alive == 0)
+                gBattleOutcome |= B_OUTCOME_LOST;
+        }
+    }
     HP_count = 0;
 
     // Get total HP for the enemy's party to determine if the player has won
