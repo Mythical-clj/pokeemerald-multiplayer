@@ -1,6 +1,5 @@
 #include "global.h"
 #include "battle.h"
-#include "util.h"
 #include "battle_setup.h"
 #include "battle_message.h"
 #include "battle_tower.h"
@@ -255,7 +254,6 @@ static EWRAM_DATA bool8 sDeclinePending = FALSE;
 static EWRAM_DATA u8 sDeclineSession = 0;
 static EWRAM_DATA bool8 sRemoteAI = FALSE;
 static EWRAM_DATA u16 sWaitFrames = 0;
-static EWRAM_DATA u16 sShowFrames = 0;   // waiting with nothing left to do here
 static EWRAM_DATA u16 sBattleFrame = 0;
 static EWRAM_DATA u16 sLastHeardFrame = 0;      // last sync/choice from the other game
 static EWRAM_DATA u16 sLastWaitFrame = 0;       // last frame this game waited for a choice
@@ -1191,7 +1189,6 @@ bool8 RemoteBattle_PopChoice(struct RemoteChoice *choice)
     *choice = sIn[sInRead & (CHOICE_RING - 1)];
     sInRead++;
     sWaitFrames = 0;
-    sShowFrames = 0;
     sDeadlockFrames = 0;
     HideBattleWait();
     return TRUE;
@@ -1209,30 +1206,8 @@ bool8 RemoteBattle_WaitTimedOut(void)
     if (sWaitFrames < 0xFFFF)
         ++sWaitFrames;
 
-    // The message only counts once this player has made their own choice:
-    // while the menu is open it would be wiped when the choice is made and
-    // never printed again.
-    {
-        u8 b;
-        bool8 busy = FALSE;
-
-        for (b = 0; b < gBattlersCount; b++)
-        {
-            if (!RemoteBattle_ControlsBattler(b) && (gBattleControllerExecFlags & gBitTable[b]))
-                busy = TRUE;
-        }
-        if (busy)
-        {
-            sShowFrames = 0;
-            if (sBattleWaitShown)
-                HideBattleWait();
-        }
-        else if (sShowFrames < 0xFFFF)
-            ++sShowFrames;
-    }
-
     // The message goes up quickly and says when no news arrives at all.
-    if (sShowFrames >= BATTLE_WAIT_SHOW_FRAMES)
+    if (sWaitFrames >= BATTLE_WAIT_SHOW_FRAMES)
     {
         u8 want = quiet ? 2 : 1;
 
