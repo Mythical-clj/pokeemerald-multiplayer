@@ -1115,3 +1115,19 @@ void ClearRemotePlayerSaveEntry(struct ObjectEvent *entry)
     entry->mapGroup = MAP_GROUP(MAP_UNDEFINED);
     entry->movementActionId = MOVEMENT_ACTION_NONE;
 }
+
+// Somebody else is on the map this game is on (they say so in every message).
+// Used to keep everyone on the map hearing the map's own music.
+bool8 RemotePlayer_AnyoneOnMyMap(void)
+{
+    u8 i;
+
+    for (i = 0; i < REMOTE_MAX_PLAYERS; i++)
+    {
+        if (sSlots[i].known && sSlots[i].silentFrames < 600
+         && sSlots[i].mapGroup == gSaveBlock1Ptr->location.mapGroup
+         && sSlots[i].mapNum == gSaveBlock1Ptr->location.mapNum)
+            return TRUE;
+    }
+    return FALSE;
+}

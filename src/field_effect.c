@@ -1,4 +1,5 @@
 #include "global.h"
+#include "remote_player.h"
 #include "remote_social.h"
 #include "decompress.h"
 #include "event_object_movement.h"
@@ -2988,7 +2989,8 @@ u8 FldEff_UseSurf(void)
     u8 taskId = CreateTask(Task_SurfFieldEffect, 0xff);
     gTasks[taskId].tMonId = gFieldEffectArguments[0];
     Overworld_ClearSavedMusic();
-    Overworld_ChangeMusicTo(MUS_SURF);
+    if (!RemotePlayer_AnyoneOnMyMap())
+        Overworld_ChangeMusicTo(MUS_SURF);
     return FALSE;
 }
 

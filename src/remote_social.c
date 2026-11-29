@@ -196,16 +196,22 @@ static bool8 SendWide(u8 sub, u8 a, u8 b, const u8 *data)
     return RemotePlayer_TryPushTx(&event);
 }
 
+static u16 NameTag(const u8 *name);
+
 static void SendRequestMessage(void)
 {
     u8 data[6];
+    const u8 *name;
 
     data[0] = sSeed & 0xFF;
     data[1] = (sSeed >> 8) & 0xFF;
     data[2] = (sSeed >> 16) & 0xFF;
     data[3] = sSeed >> 24;
     data[4] = sMyTag;
-    data[5] = 0;
+    // Who is asked: a few bits of the other player's name. The message goes to
+    // everybody in the room, but only that player is shown the question.
+    name = RemoteBattle_GetNameOfSlot(sPeer);
+    data[5] = name != NULL ? (NameTag(name) & 0xFF) : 0;
     Send(SUB_REQUEST, sKind, sSession, data);
 }
 
@@ -538,7 +544,11 @@ void RemoteSocial_HandleRx(u8 slot, const struct RemoteEvent *event)
         RemotePlayer_StartDrop(slot);
         break;
     case SUB_REQUEST:
-        if (b == sClosedSession && sState == ST_IDLE)
+        if (data[5] != (NameTag(gSaveBlock2Ptr->playerName) & 0xFF))
+        {
+            // Meant for another player in the room.
+        }
+        else if (b == sClosedSession && sState == ST_IDLE)
         {
             // An old copy of a request that was already answered.
         }

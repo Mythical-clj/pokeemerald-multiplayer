@@ -67,6 +67,7 @@ void RemoteBattle_VersusPhraseToString(u8 which);
 void RemoteBattle_BattleTick(void);
 void RemoteBattle_ApplySeed(void);
 void RemoteBattle_ReseedAction(void);
+u16 RemoteBattle_CritRoll(void);
 bool8 RemoteBattle_IsGuest(void);
 // A versus battle against the person in a slot, agreed in the overworld.
 bool8 RemoteBattle_BeginVersus(const struct VersusRequest *request);

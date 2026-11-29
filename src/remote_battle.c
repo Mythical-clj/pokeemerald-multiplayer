@@ -1320,7 +1320,7 @@ void RemoteBattle_ApplySeed(void)
 // of the shared seed, the turn and the action's place in it, so whatever one
 // game spent on its own (a different animation, a lagging frame) cannot make
 // the two games, or a watcher, roll different hits and critical hits later.
-void RemoteBattle_ReseedAction(void)
+static bool8 ActionBase(u32 *out)
 {
     u32 base;
 
@@ -1331,12 +1331,39 @@ void RemoteBattle_ReseedAction(void)
     else if (RemoteSpectate_Active())
         base = gRecordedBattleRngSeed;
     else
-        return;
+        return FALSE;
 
     base ^= 0x9E3779B9u;
     base = base * 2654435761u + gBattleResults.battleTurnCounter * 65599u;
     base = base * 2654435761u + gCurrentTurnActionNumber * 40503u + 12345u;
-    gRngValue = base;
+    *out = base;
+    return TRUE;
+}
+
+void RemoteBattle_ReseedAction(void)
+{
+    u32 base;
+
+    if (ActionBase(&base))
+        gRngValue = base;
+}
+
+// The critical hit roll does not touch the shared random numbers at all: it
+// is worked out from the seed, the turn, the attack, who hits whom and which
+// hit of a multi-hit move it is. Every game, and every watcher, gets the same
+// answer for the same hit however the rest of the fight went on screen.
+u16 RemoteBattle_CritRoll(void)
+{
+    u32 v;
+
+    if (!ActionBase(&v))
+        return Random();
+    v = v * 2654435761u + gBattlerAttacker * 131u + gBattlerTarget * 17u;
+    v = v * 2654435761u + gCurrentMove * 7u + gMultiHitCounter * 977u;
+    v ^= v >> 15;
+    v *= 2246822519u;
+    v ^= v >> 13;
+    return (u16)(v >> 8);
 }
 
 void RemoteBattle_BattleTick(void)
