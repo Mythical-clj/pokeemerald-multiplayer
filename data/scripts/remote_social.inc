@@ -315,5 +315,24 @@ RemoteSocial_EventScript_PlayerLeft::
 	releaseall
 	end
 
+RemoteSocial_EventScript_MailArrived::
+	lockall
+	message RemoteSocial_Text_MailArrived
+	waitmessage
+	special RemoteSocial_MailChoice
+	closemessage
+	goto_if_eq VAR_RESULT, 1, RemoteSocial_EventScript_ReadNewMail
+	releaseall
+	end
+
+RemoteSocial_EventScript_ReadNewMail::
+	special RemoteSocial_ReadNewMail
+	releaseall
+	end
+
+RemoteSocial_Text_MailArrived:
+	.string "{STR_VAR_1} has sent you mail!\n"
+	.string "A to view, B to send to mailbox.$"
+
 RemoteSocial_Text_PlayerLeft:
 	.string "{STR_VAR_1} left the game.$"

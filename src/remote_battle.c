@@ -68,7 +68,7 @@ static void CB2_RemoteBattleDone(void);
 #define START_RESEND_FRAMES     20
 #define START_TIMEOUT_FRAMES    1200    // 20 s before the game plays the partner
 #define NEAR_TIMEOUT_FRAMES     1500    // 25 s for the other player to come within range
-#define GUEST_ACCEPT_FRAMES     24      // acks sent before the guest's battle starts
+#define GUEST_ACCEPT_FRAMES     150     // acks sent before the guest's battle starts
 #define GUEST_PENDING_FRAMES    1200     // how long the guest waits for a moment to join
 #define INVITE_FRAMES           600      // 10 s to answer "Join?" (the host waits 20 s)
 #define REMOTE_WAIT_FRAMES      5400    // (kept for reference) old fixed wait
@@ -242,6 +242,8 @@ static EWRAM_DATA u8 sGuestTag = 0;
 static EWRAM_DATA u16 sTrainerA = 0;
 static EWRAM_DATA u16 sTrainerB = 0;
 static EWRAM_DATA u8 sStartFlags = 0;
+static EWRAM_DATA u32 sSpeechA = 0;          // the trainers' defeat speeches (ROM addresses)
+static EWRAM_DATA u32 sSpeechB = 0;
 static EWRAM_DATA u8 sStartParts = 0;        // bit 0 / bit 1: which parts arrived
 static EWRAM_DATA u8 sStartSession = 0;
 static EWRAM_DATA u8 sStartSlot = 0;
@@ -660,6 +662,9 @@ static EWRAM_DATA u16 sNearWait = 0;
 static const u8 sText_WaitingForPlayer[] = _("Waiting for the other player...");
 static const u8 sText_WaitingNear[] = _("Waiting for the other player\nto come closer...");
 static const u8 sText_NoReply[] = _("The other player did not join.\nStarting the battle alone.");
+static const u8 sText_IntroIsFighting[] = _(" is fighting\n");
+static const u8 sText_IntroSpace[] = _(" ");
+static const u8 sText_IntroJoined[] = _("!\pYou joined in!");
 static const u8 sText_InviteTail[] = _(" is fighting!\nJoin?  A: Yes   B: No");
 
 // The message box of the field, as the link rooms use while they wait.
@@ -770,6 +775,25 @@ static void HandleCompetingStart(u8 slot, const struct StartMessage *msg)
     sCompParts = 0;
 }
 
+// A ROM address in three bytes (0 = none, or not in the ROM).
+static u32 UnpackRomAddress(const u8 *b)
+{
+    u32 low = b[0] | (b[1] << 8) | (b[2] << 16);
+
+    return low != 0 ? (0x08000000u | low) : 0;
+}
+
+static void PackRomAddress(const u8 *text, u8 *b)
+{
+    u32 address = (u32)text;
+
+    if (text == NULL || (address >> 24) != 8)
+        address = 0;
+    b[0] = address & 0xFF;
+    b[1] = (address >> 8) & 0xFF;
+    b[2] = (address >> 16) & 0xFF;
+}
+
 static void HandleStartMessage(u8 slot, const struct StartMessage *msg)
 {
     if (msg->part == 2)
@@ -796,6 +820,8 @@ static void HandleStartMessage(u8 slot, const struct StartMessage *msg)
     {
         sStartSession = msg->session;
         sStartParts = 0;
+        sSpeechA = 0;
+        sSpeechB = 0;
         sStartSlot = slot;
         sGuestPendingAge = 0;
     }
@@ -812,6 +838,13 @@ static void HandleStartMessage(u8 slot, const struct StartMessage *msg)
         sTrainerB = msg->data[2] | (msg->data[3] << 8);
         sStartFlags = msg->data[4];
         sStartParts |= 2;
+    }
+    else if (msg->part == 3)
+    {
+        // What the trainers say when they lose (their text is in the ROM both
+        // games share, so a 24-bit address is enough). Not needed to start.
+        sSpeechA = UnpackRomAddress(msg->data);
+        sSpeechB = UnpackRomAddress(msg->data + 3);
     }
 }
 
@@ -980,6 +1013,11 @@ static void SendStart(void)
     data[5] = 0;
     if (!(sStartSentParts & 2) && PushMessage(REMOTE_EVENT_BSTART, 1, 0, sSession, data))
         sStartSentParts |= 2;
+
+    PackRomAddress(BattleSetup_GetDefeatSpeech(FALSE), data);
+    PackRomAddress(BattleSetup_GetDefeatSpeech(TRUE), data + 3);
+    if (!(sStartSentParts & 4) && PushMessage(REMOTE_EVENT_BSTART, 3, 0, sSession, data))
+        sStartSentParts |= 4;
 }
 
 static void QueueOutgoing(u8 kind, u8 a, u8 b, u8 c, u8 d)
@@ -1456,7 +1494,7 @@ static void TickHostStart(void)
     }
     if (sStartWait % START_RESEND_FRAMES == 0)
         sStartSentParts = 0;
-    if (sStartSentParts != 3)
+    if (sStartSentParts != 7)
         SendStart();
     if (++sStartWait >= START_TIMEOUT_FRAMES)
     {
@@ -1518,6 +1556,7 @@ static void StartGuestBattle(void)
     sPartnerGender = RemotePlayer_GetGender(sStartSlot);
     sPartnerLook = RemotePlayer_GetLook(sStartSlot);
     gPartnerTrainerId = TRAINER_STEVEN_PARTNER;
+    BattleSetup_SetDefeatSpeech((u8 *)sSpeechA, (u8 *)sSpeechB);
 
     gRemoteBattleActive = TRUE;
     gRemoteHumanBattle = TRUE;
@@ -1573,6 +1612,29 @@ static bool8 CanBeInvited(void)
     if (!peer->ready || peer->readyTag != sHostTag)
         return FALSE;
     return RemotePlayer_SlotIsNear(sStartSlot, PARTNER_MAX_DISTANCE + 2, &gender);
+}
+
+// "<host> is fighting <class> <name>! You joined in!" for the joining player.
+static void BuildGuestIntro(void)
+{
+    struct PeerTeam *host = &sPeers[sStartSlot];
+    const u8 *class = NULL;
+    const u8 *name = NULL;
+
+    if (sTrainerA != 0 && sTrainerA < TRAINERS_COUNT)
+    {
+        class = gTrainerClassNames[gTrainers[sTrainerA].trainerClass];
+        name = gTrainers[sTrainerA].trainerName;
+    }
+    StringCopy(gStringVar4, host->name);
+    StringAppend(gStringVar4, sText_IntroIsFighting);
+    if (class != NULL)
+    {
+        StringAppend(gStringVar4, class);
+        StringAppend(gStringVar4, sText_IntroSpace);
+        StringAppend(gStringVar4, name);
+    }
+    StringAppend(gStringVar4, sText_IntroJoined);
 }
 
 static void TickGuest(void)
@@ -1654,7 +1716,8 @@ static void TickGuest(void)
     sStartParts = 0;
     sGuestAccepting = TRUE;
     sGuestAcceptAge = 0;
-    RemoteBattle_ShowWaiting(0);
+    BuildGuestIntro();
+    RemoteBattle_ShowWaiting(3);
     LockPlayerFieldControls();
 }
 
@@ -1799,6 +1862,8 @@ static void CB2_RemoteBattleDone(void)
         sRematch = FALSE;
     }
 
+    if (guest)
+        BattleSetup_SetDefeatSpeech(NULL, NULL);
     gRemoteBattleActive = FALSE;
     gRemoteSplitTrainer = FALSE;
     gRemoteHumanBattle = FALSE;

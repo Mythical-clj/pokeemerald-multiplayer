@@ -323,6 +323,10 @@ static void Reset(void)
 }
 
 // Puts the mail in the first free place of the PC mailbox.
+static EWRAM_DATA u8 sNotifyMail = 0;          // mailbox place of mail not yet announced (0 = none)
+static EWRAM_DATA u8 sNotifyName[PLAYER_NAME_LENGTH + 1] = {0};
+static EWRAM_DATA u16 sNotifyWait = 0;
+
 static bool8 DeliverMail(u8 slot, const u16 *words)
 {
     u8 i;
@@ -341,6 +345,8 @@ static bool8 DeliverMail(u8 slot, const u16 *words)
         StringCopyN(mail->playerName, name != NULL ? name : gText_Friend, PLAYER_NAME_LENGTH);
         mail->playerName[PLAYER_NAME_LENGTH] = EOS;
         mail->itemId = ITEM_ORANGE_MAIL;
+        sNotifyMail = i;
+        StringCopy(sNotifyName, mail->playerName);
         return TRUE;
     }
     return FALSE;
@@ -394,7 +400,6 @@ static void StoreMail(u8 slot, u8 number, u8 part, const u8 *data)
                 return;
             }
             inbox->deliveredNumber = number;
-            PlaySE(SE_PIN);
         }
         SendMailAck(number, 0, inbox->tag);
     }
@@ -639,6 +644,15 @@ void RemoteSocial_Tick(void)
         sLeftPending = FALSE;
         StringCopy(gStringVar1, sLeftName);
         ScriptContext_SetupScript(RemoteSocial_EventScript_PlayerLeft);
+    }
+
+    if (sNotifyMail != 0 && sState == ST_IDLE && OverworldIsFree())
+    {
+        PlaySE(SE_PIN);
+        StringCopy(gStringVar1, sNotifyName);
+        gSpecialVar_0x8004 = sNotifyMail;
+        sNotifyMail = 0;
+        ScriptContext_SetupScript(RemoteSocial_EventScript_MailArrived);
     }
 
     if (sMailRepeatsLeft != 0 && sFrame % MAIL_REPEAT_FRAMES == 0)
@@ -1191,4 +1205,36 @@ static void Task_WaitMail(u8 taskId)
 void RemoteSocial_WaitMail(void)
 {
     CreateTask(Task_WaitMail, 80);
+}
+
+// ---- Mail that has just arrived ---------------------------------------------
+
+static void Task_MailChoice(u8 taskId)
+{
+    if (JOY_NEW(A_BUTTON))
+        gSpecialVar_Result = 1;
+    else if (JOY_NEW(B_BUTTON) || ++gTasks[taskId].data[0] > 1800)
+        gSpecialVar_Result = 0;
+    else
+        return;
+    DestroyTask(taskId);
+    ScriptContext_Enable();
+}
+
+// A views it, B (or waiting) sends it to the mailbox. It is in the mailbox
+// either way: reading it is only looking at the saved copy.
+void RemoteSocial_MailChoice(void)
+{
+    gSpecialVar_Result = 0;
+    CreateTask(Task_MailChoice, 80);
+}
+
+void RemoteSocial_ReadNewMail(void)
+{
+    u8 i = gSpecialVar_0x8004;
+
+    if (i >= PARTY_SIZE && i < MAIL_COUNT && gSaveBlock1Ptr->mail[i].itemId != ITEM_NONE)
+        ReadMail(&gSaveBlock1Ptr->mail[i], CB2_ReturnToFieldContinueScriptPlayMapMusic, TRUE);
+    else
+        ScriptContext_Enable();
 }
