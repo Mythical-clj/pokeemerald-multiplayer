@@ -380,6 +380,8 @@ static void RefreshSendBuffer(void)
     u32 hash;
     u32 key = BattleKeyOfTeam(pick, count);
 
+    if (gMain.inBattle)
+        return;     // the team peers see stays as it was when the fight began
     if (sSendValid && count != 0 && key == sBattleKey)
         return;     // nothing that matters changed: keep the team and tag as sent
     sBattleKey = key;

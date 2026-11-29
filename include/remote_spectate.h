@@ -18,6 +18,7 @@ struct RemoteEvent;
 
 void RemoteSpectate_HandleRx(u8 slot, const struct RemoteEvent *event);
 bool8 RemoteSpectate_IsFighting(u8 slot);
+bool8 RemoteSpectate_TrainerIsBusy(u16 trainerId);
 
 // Fighter side
 void RemoteSpectate_ResetSender(void);

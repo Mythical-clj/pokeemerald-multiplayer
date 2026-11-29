@@ -42,5 +42,6 @@ extern const u8 RemoteSocial_EventScript_Interact[];
 extern const u8 RemoteSocial_EventScript_Incoming[];
 extern const u8 RemoteSocial_EventScript_PlayerLeft[];
 extern const u8 RemoteSocial_EventScript_MailArrived[];
+extern const u8 RemoteSocial_EventScript_TrainerBusy[];
 
 #endif // GUARD_REMOTE_SOCIAL_H

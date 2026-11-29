@@ -32,6 +32,20 @@ RemoteSocial_EventScript_Spectate::
 	releaseall
 	end
 
+RemoteSocial_EventScript_TrainerBusy::
+	msgbox RemoteSocial_Text_TrainerBusy, MSGBOX_YESNO
+	goto_if_eq VAR_RESULT, 0, RemoteSocial_EventScript_Done
+	closemessage
+	special RemoteSpectate_Start
+	waitstate
+	releaseall
+	end
+
+RemoteSocial_Text_TrainerBusy:
+	.string "{STR_VAR_1} is battling this trainer\n"
+	.string "right now.\p"
+	.string "Watch the battle instead?$"
+
 RemoteSocial_EventScript_Busy::
 	msgbox RemoteSocial_Text_Busy, MSGBOX_DEFAULT
 	goto RemoteSocial_EventScript_Done

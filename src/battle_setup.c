@@ -2,6 +2,8 @@
 #include "remote_battle.h"
 #include "battle.h"
 #include "battle_setup.h"
+#include "remote_social.h"
+#include "remote_spectate.h"
 #include "match_call.h"
 #include "battle_transition.h"
 #include "main.h"
@@ -1161,6 +1163,10 @@ const u8 *BattleSetup_ConfigureTrainerBattle(const u8 *data)
 {
     const u8 *script = ConfigureTrainerBattleInner(data);
     s32 index = GetRematchIdxByTrainerIdx(gTrainerBattleOpponent_A);
+
+    // Another player is already fighting this trainer: only watching is offered.
+    if (RemoteSpectate_TrainerIsBusy(gTrainerBattleOpponent_A))
+        return RemoteSocial_EventScript_TrainerBusy;
 
     gRegisteredBeforeBattle = (index >= 0 && FlagGet(TRAINER_REGISTERED_FLAGS_START + index)) ? 1 : 0;
     return script;

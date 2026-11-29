@@ -516,7 +516,10 @@ void RemoteSpectate_BroadcastTick(void)
             if (name[i] == EOS)
                 break;
         }
-        if (SpecSend(SUB_SPEC_INFO, 1, 0, name))
+        // a: 1 = fighting, plus the NPC trainer's number (high bits) so nobody else
+        // starts a fight with the same trainer; b: its low byte.
+        if (SpecSend(SUB_SPEC_INFO, 1 | (sNpcFight ? ((gTrainerBattleOpponent_A >> 8) << 1) : 0),
+                     sNpcFight ? (gTrainerBattleOpponent_A & 0xFF) : 0, name))
             sLastInfoSent = now;
         return;
     }
@@ -732,6 +735,31 @@ static EWRAM_DATA bool8 sLaunched = FALSE;
 static EWRAM_DATA bool8 sInBattleWatch = FALSE;
 static EWRAM_DATA bool8 sQuit = FALSE;
 
+static EWRAM_DATA u16 sFightTrainer[REMOTE_MAX_PLAYERS] = {0};   // NPC trainer each player is fighting (0 = none/unknown)
+
+// Is another player fighting this NPC trainer right now? If so, sets up the
+// "watch instead" question and returns TRUE.
+bool8 RemoteSpectate_TrainerIsBusy(u16 trainerId)
+{
+    u8 slot;
+    const u8 *name;
+
+    if (trainerId == 0)
+        return FALSE;
+    for (slot = 0; slot < REMOTE_MAX_PLAYERS; slot++)
+    {
+        if (sFightTrainer[slot] != trainerId || !RemoteSpectate_IsFighting(slot))
+            continue;
+        name = RemoteBattle_GetNameOfSlot(slot);
+        if (name == NULL)
+            continue;
+        StringCopy(gStringVar1, name);
+        gSpecialVar_LastTalked = REMOTE_LOCAL_ID + slot;
+        return TRUE;
+    }
+    return FALSE;
+}
+
 bool8 RemoteSpectate_IsFighting(u8 slot)
 {
     if (slot >= REMOTE_MAX_PLAYERS || sFightHeard[slot] == 0)
@@ -802,6 +830,7 @@ void RemoteSpectate_HandleRx(u8 slot, const struct RemoteEvent *event)
     if (sub == SUB_SPEC_INFO)
     {
         sFightHeard[slot] = a != 0 ? (now | 1) : 0;
+        sFightTrainer[slot] = (a & 1) ? (((a >> 1) << 8) | b) : 0;
         if (sWatching && slot == sWatchSlot)
         {
             for (i = 0; i < PLAYER_NAME_LENGTH; i++)
@@ -1446,6 +1475,13 @@ static void CB2_Spectate(void)
     BuildOamBuffer();
 }
 
+// The script waits right after the special, so it can only be resumed a frame later.
+static void Task_ResumeScript(u8 taskId)
+{
+    DestroyTask(taskId);
+    ScriptContext_Enable();
+}
+
 void RemoteSpectate_Start(void)
 {
     u8 slot = gSpecialVar_LastTalked - REMOTE_LOCAL_ID;
@@ -1454,7 +1490,7 @@ void RemoteSpectate_Start(void)
 
     if (name == NULL)
     {
-        ScriptContext_Enable();
+        CreateTask(Task_ResumeScript, 80);
         return;
     }
     sWatchSlot = slot;
