@@ -773,6 +773,8 @@ static void HandleSyncMessage(const struct SyncMessage *msg)
     sPeerWaiting = msg->data[4] != 0;
     if (sPeerWaiting)
         sPeerWaitFrame = sBattleFrame;
+    if (msg->data[5] && gRemoteHumanBattle && !sRemoteAI)
+        sRemoteAI = TRUE;
     if (sRole == ROLE_HOST && msg->startAck)
         sStartAcked = TRUE;
     // Only an acknowledgement for choices that were really sent counts.
@@ -883,6 +885,9 @@ static void SendSync(void)
     }
     // "I am waiting for your choice" (this game waited within the last frames)
     data[4] = (u16)(sBattleFrame - sLastWaitFrame) <= 3;
+    // "I have stopped trusting your choices": the other game must not keep
+    // waiting for choices that will never come.
+    data[5] = sRemoteAI;
     PushMessage(REMOTE_EVENT_BSYNC, sRole == ROLE_GUEST, sInNext, sSession, data);
 }
 
@@ -1208,6 +1213,12 @@ bool8 RemoteBattle_WaitTimedOut(void)
     bool8 peerWaits = sPeerWaiting && (u16)(sBattleFrame - sPeerWaitFrame) <= 60;
 
     sLastWaitFrame = sBattleFrame;
+    if (sRemoteAI)
+    {
+        // This game (or the other) gave up on the link: play the battler.
+        HideBattleWait();
+        return TRUE;
+    }
     if (sWaitFrames < 0xFFFF)
         ++sWaitFrames;
 
