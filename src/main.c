@@ -24,6 +24,8 @@
 #include "main.h"
 #include "trainer_hill.h"
 #include "remote_sio.h"
+#include "remote_battle.h"
+#include "remote_spectate.h"
 #include "constants/rgb.h"
 
 static void VBlankIntr(void);
@@ -364,7 +366,11 @@ static void VBlankIntr(void)
     m4aSoundMain();
     TryReceiveLinkBattleData();
 
-    if (!gMain.inBattle || !(gBattleTypeFlags & (BATTLE_TYPE_LINK | BATTLE_TYPE_FRONTIER | BATTLE_TYPE_RECORDED)))
+    // A fight both games run (or watchers replay) must not draw a random
+    // number per frame: the games run at different speeds, and every roll
+    // after the first turn would come out differently.
+    if ((!gMain.inBattle || !(gBattleTypeFlags & (BATTLE_TYPE_LINK | BATTLE_TYPE_FRONTIER | BATTLE_TYPE_RECORDED)))
+     && !gRemoteHumanBattle && !RemoteSpectate_Active())
         Random();
 
     UpdateWirelessStatusIndicatorSprite();
