@@ -730,9 +730,6 @@ static EWRAM_DATA u16 sRecRecv[4] = {0};
 static EWRAM_DATA bool8 sLaunched = FALSE;
 static EWRAM_DATA bool8 sInBattleWatch = FALSE;
 static EWRAM_DATA bool8 sQuit = FALSE;
-static EWRAM_DATA u16 sFastTurn = 0;
-static EWRAM_DATA u16 sFastFrames = 0;
-static EWRAM_DATA bool8 sFastWanted = FALSE;
 
 bool8 RemoteSpectate_IsFighting(u8 slot)
 {
@@ -1106,7 +1103,6 @@ static void CB2_SpectateDone(void)
     sInBattleWatch = FALSE;
     sLaunched = FALSE;
     sWatching = FALSE;
-    sFastTurn = 0;
     RecordedBattle_LiveEnd();
     RemoteBattle_SetSpectateMirror(FALSE);
     gRemoteVersus = FALSE;
@@ -1209,8 +1205,6 @@ static void LaunchNpcBattle(const u8 *buf)
     sLaunched = TRUE;
     sInBattleWatch = TRUE;
     sQuit = FALSE;
-    sFastTurn = 0;
-    sFastWanted = FALSE;
     sLastHeard = gMain.vblankCounter1;
     FreeAllWindowBuffers();
     Free(sTilemap);
@@ -1299,8 +1293,6 @@ static void LaunchBattle(void)
     sLaunched = TRUE;
     sInBattleWatch = TRUE;
     sQuit = FALSE;
-    sFastTurn = 0;
-    sFastWanted = FALSE;
     sLastHeard = gMain.vblankCounter1;
     FreeAllWindowBuffers();
     Free(sTilemap);
@@ -1319,31 +1311,10 @@ u8 RemoteSpectate_FrameHook(void)
     SendHeartbeats(now);
     if (now - sLastHeard >= 600)
         sQuit = TRUE;       // the fighter has gone quiet for 10 s
-    // R is remembered and the skipping starts when the next turn begins:
-    // switching the animations off in the middle of one can leave the
-    // replay waiting for something that was never started.
-    if (JOY_NEW(R_BUTTON))
-        sFastWanted = TRUE;
-    if (sFastWanted && sFastTurn == 0 && BattleIsSelectingActions())
-    {
-        sFastWanted = FALSE;
-        sFastTurn = gBattleResults.battleTurnCounter + 1;
-        sFastFrames = 0;
-    }
-    if (sFastTurn != 0)
-    {
-        if (gBattleResults.battleTurnCounter >= sFastTurn || ++sFastFrames > 900
-         || (gBattleOutcome != 0))
-        {
-            sFastTurn = 0;
-            gHitMarker &= ~HITMARKER_NO_ANIMATIONS;
-        }
-        else
-        {
-            gHitMarker |= HITMARKER_NO_ANIMATIONS;
-            return 3;
-        }
-    }
+    // The replay always runs from the first turn at normal speed.
+    // B leaves it for good.
+    if (JOY_NEW(B_BUTTON))
+        sQuit = TRUE;
     return 0;
 }
 
