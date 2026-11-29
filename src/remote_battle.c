@@ -70,8 +70,8 @@ static void CB2_RemoteBattleDone(void);
 #define GUEST_PENDING_FRAMES    1200     // how long the guest waits for a moment to join
 #define INVITE_FRAMES           600      // 10 s to answer "Join?" (the host waits 20 s)
 #define REMOTE_WAIT_FRAMES      5400    // (kept for reference) old fixed wait
-#define LINK_DEAD_FRAMES        5400    // nothing heard from the other game for 90 s: contact lost
-#define DEADLOCK_FRAMES         1200    // both games wait for each other, all acked, for 20 s
+#define LINK_DEAD_FRAMES        3600    // nothing heard from the other game for 60 s: contact lost
+#define DEADLOCK_FRAMES         3600    // both games wait for each other, all acked, for 60 s
 #define LINK_QUIET_FRAMES       600     // 10 s without news: say so on screen
 
 #define ROLE_NONE   0
@@ -259,6 +259,7 @@ static EWRAM_DATA u16 sLastHeardFrame = 0;      // last sync/choice from the oth
 static EWRAM_DATA u16 sLastWaitFrame = 0;       // last frame this game waited for a choice
 static EWRAM_DATA u16 sPeerWaitFrame = 0;       // last sync that said the other game waits
 static EWRAM_DATA bool8 sPeerWaiting = FALSE;
+static EWRAM_DATA bool8 sDriftSeen = FALSE;
 static EWRAM_DATA u16 sDeadlockFrames = 0;
 static EWRAM_DATA u8 sWaitMsgState = 0;         // 0 none, 1 waiting, 2 waiting + no signal
 // A fingerprint of the battle at the start of each turn, kept for a few turns
@@ -788,11 +789,13 @@ static void HandleSyncMessage(const struct SyncMessage *msg)
         u8 turn = msg->data[0];
         u8 slot = turn % HASH_TURNS;
 
+        // The games may have drifted apart; the other player's choices are
+        // still waited for (the AI only takes over after a minute without
+        // any contact), so a difference alone changes nothing.
         if (sHashUsed[slot] && sHashTurn[slot] == turn
          && sHashValue[slot] != (msg->data[1] | (msg->data[2] << 8)))
         {
-            sRemoteAI = TRUE;
-            PlaySE(SE_FAILURE);
+            sDriftSeen = TRUE;
         }
     }
 }
