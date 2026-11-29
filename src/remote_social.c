@@ -785,10 +785,10 @@ void RemoteSocial_Prepare(void)
         gSpecialVar_Result = 4;     // no Pokemon yet: nothing to do with other players
     else if (sState != ST_IDLE)
         gSpecialVar_Result = 2;
+    else if (RemoteSpectate_IsFighting(slot))
+        gSpecialVar_Result = 5;     // in a fight: can be watched (their team is not needed)
     else if (name == NULL)
         gSpecialVar_Result = 3;
-    else if (RemoteSpectate_IsFighting(slot))
-        gSpecialVar_Result = 5;     // in a fight: can be watched
     else
         gSpecialVar_Result = 1;
 }
