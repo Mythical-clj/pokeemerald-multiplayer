@@ -1378,12 +1378,37 @@ static bool8 ActionBase(u32 *out)
     return TRUE;
 }
 
+// For the client's log: what each attack looked like in this game, so two
+// logs show where two games first disagreed. data: [0-1] the random number
+// state when the attack began (it differs if the games drew a different
+// number of random numbers before), [2] attacker, [3] HP checksum of all
+// battlers, [4] move, [5] 0.
+static void LogAction(void)
+{
+    u8 data[6];
+    u8 i;
+    u8 sum = 0;
+
+    for (i = 0; i < gBattlersCount && i < MAX_BATTLERS_COUNT; i++)
+        sum ^= (gBattleMons[i].hp & 0xFF) ^ ((gBattleMons[i].hp >> 8) * 3);
+    data[0] = gRngValue & 0xFF;
+    data[1] = (gRngValue >> 8) & 0xFF;
+    data[2] = gBattlerAttacker;
+    data[3] = sum;
+    data[4] = gCurrentMove & 0xFF;
+    data[5] = 0;
+    RemoteSocial_SendDebug(gBattleResults.battleTurnCounter, gCurrentTurnActionNumber, data);
+}
+
 void RemoteBattle_ReseedAction(void)
 {
     u32 base;
 
     if (ActionBase(&base))
+    {
+        LogAction();
         gRngValue = base;
+    }
 }
 
 // The critical hit roll does not touch the shared random numbers at all: it
@@ -1401,6 +1426,17 @@ u16 RemoteBattle_CritRoll(void)
     v ^= v >> 15;
     v *= 2246822519u;
     v ^= v >> 13;
+    {
+        u8 data[6];
+
+        data[0] = gBattlerAttacker;
+        data[1] = gBattlerTarget;
+        data[2] = (v >> 8) & 0xFF;
+        data[3] = gCurrentMove & 0xFF;
+        data[4] = gMultiHitCounter;
+        data[5] = 1;
+        RemoteSocial_SendDebug(gBattleResults.battleTurnCounter, gCurrentTurnActionNumber, data);
+    }
     return (u16)(v >> 8);
 }
 

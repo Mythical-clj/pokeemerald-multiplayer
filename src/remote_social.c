@@ -37,6 +37,7 @@
 #define SUB_CANCEL      5   // b = session
 #define SUB_OK          6   // b = session: "I accept the trade" / "I have your records"
 #define SUB_MAILACK     9   // a = mail number, b = 0 delivered / 1 mailbox full, data[0-1] = recipient tag
+#define SUB_DEBUG       11  // a = turn, b = action number, data = what a fight roll looked like (logged by the client)
 #define SUB_DROP        10  // the sender landed from Fly
 #define SUB_MIXCHUNK    7   // a = index, b = session, data = 8 bytes (the map bytes too) of the record (index = chunk count: checksum)
 
@@ -611,6 +612,11 @@ static bool8 OverworldIsFree(void)
         && !ScriptContext_IsEnabled()
         && !ArePlayerFieldControlsLocked()
         && gPlayerAvatar.tileTransitionState == T_NOT_MOVING;
+}
+
+void RemoteSocial_SendDebug(u8 a, u8 b, const u8 *data)
+{
+    Send(SUB_DEBUG, a, b, data);
 }
 
 void RemoteSocial_SendDrop(void)

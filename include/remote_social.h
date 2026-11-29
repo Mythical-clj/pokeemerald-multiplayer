@@ -15,6 +15,7 @@
 struct RemoteEvent;
 
 void RemoteSocial_Init(void);
+void RemoteSocial_SendDebug(u8 a, u8 b, const u8 *data);
 void RemoteSocial_MailChoice(void);
 void RemoteSocial_ReadNewMail(void);
 void RemoteSocial_Tick(void);

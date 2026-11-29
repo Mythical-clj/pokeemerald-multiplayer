@@ -327,6 +327,15 @@ void RunTextPrinters(void)
             if (sTextPrinters[i].active)
             {
                 u16 renderCmd = RenderFont(&sTextPrinters[i]);
+
+                // A printer at the fastest speed puts out a second character in
+                // the same frame (a tad faster than the game's fastest).
+                if (renderCmd == RENDER_PRINT && sTextPrinters[i].textSpeed == 0
+                 && !JOY_HELD(A_BUTTON | B_BUTTON))
+                {
+                    CopyWindowToVram(sTextPrinters[i].printerTemplate.windowId, COPYWIN_GFX);
+                    renderCmd = RenderFont(&sTextPrinters[i]);
+                }
                 switch (renderCmd)
                 {
                 case RENDER_PRINT:
