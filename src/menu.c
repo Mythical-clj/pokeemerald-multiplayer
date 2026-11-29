@@ -480,8 +480,7 @@ u32 GetPlayerTextSpeed(void)
 
 u8 GetPlayerTextSpeedDelay(void)
 {
-    // One text speed for everybody: the fastest of the options (the text
-    // printer then prints two characters a frame, see RunTextPrinters).
+    // One text speed for everybody: the fastest of the options.
     gSaveBlock2Ptr->optionsTextSpeed = OPTIONS_TEXT_SPEED_FAST;
     return sTextSpeedFrameDelays[OPTIONS_TEXT_SPEED_FAST];
 }
