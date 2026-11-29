@@ -3381,7 +3381,10 @@ static void Cmd_getexp(void)
                     if (gBattleTypeFlags & BATTLE_TYPE_TRAINER)
                         gBattleMoveDamage = (gBattleMoveDamage * 150) / 100;
 
-                    if (IsTradedMon(&gPlayerParty[gBattleStruct->expGetterMonId]))
+                    // In a fight together the partner's Pokemon look traded to this game and
+                    // our own look traded to theirs: no bonus either way, so both games give the
+                    // same experience (and the same level ups) to every Pokemon.
+                    if (!gRemoteHumanBattle && IsTradedMon(&gPlayerParty[gBattleStruct->expGetterMonId]))
                     {
                         // check if the Pokémon doesn't belong to the player
                         if (gBattleTypeFlags & BATTLE_TYPE_INGAME_PARTNER && gBattleStruct->expGetterMonId >= 3)
