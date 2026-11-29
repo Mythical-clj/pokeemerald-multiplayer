@@ -101,6 +101,13 @@ static void FreeUnusedLookPalettes(void)
     }
 }
 
+// Called when the game itself needs a palette (grass, water, doors...) and
+// all 16 slots are taken: the look palettes nobody is drawn with give way.
+void PlayerLook_FreeForGame(void)
+{
+    FreeUnusedLookPalettes();
+}
+
 // Loads a look palette. When the 16 slots are full the unused look palettes
 // are dropped (at most twice a second); if that is not enough the caller
 // falls back to the plain palette, so a crowd of different looks degrades to
@@ -110,7 +117,7 @@ static EWRAM_DATA u32 sNextFreeAt = 0;
 // The game's own effects (tall grass, water, ash, doors...) load a palette
 // the first time they are seen, so two slots always stay free for them:
 // without that, a crowd of looks leaves the grass with someone else's colours.
-#define LOOK_RESERVED_SLOTS 2
+#define LOOK_RESERVED_SLOTS 0
 
 static u8 LoadLookPalette(const struct SpritePalette *sp)
 {

@@ -1,4 +1,5 @@
 #include "global.h"
+#include "player_look.h"
 #include "sprite.h"
 #include "main.h"
 #include "palette.h"
@@ -1590,6 +1591,11 @@ u8 LoadSpritePalette(const struct SpritePalette *palette)
         return index;
 
     index = IndexOfSpritePaletteTag(TAG_NONE);
+    if (index == 0xFF)
+    {
+        PlayerLook_FreeForGame();
+        index = IndexOfSpritePaletteTag(TAG_NONE);
+    }
 
     if (index == 0xFF)
     {
@@ -1619,6 +1625,11 @@ void DoLoadSpritePalette(const u16 *src, u16 paletteOffset)
 u8 AllocSpritePalette(u16 tag)
 {
     u8 index = IndexOfSpritePaletteTag(TAG_NONE);
+    if (index == 0xFF)
+    {
+        PlayerLook_FreeForGame();
+        index = IndexOfSpritePaletteTag(TAG_NONE);
+    }
     if (index == 0xFF)
     {
         return 0xFF;
