@@ -860,6 +860,11 @@ static void ResetChoiceRings(void)
     sHaveHash = FALSE;
     for (i = 0; i < HASH_TURNS; i++)
         sHashUsed[i] = FALSE;
+    // What the last fight left behind must not be read as this fight's
+    // first turn (the two games would hash different leftovers and each
+    // would hand the other's side to the AI at once).
+    memset(gBattleMons, 0, sizeof(gBattleMons));
+    gBattlersCount = 0;
 }
 
 static void SendSync(void)
@@ -1263,7 +1268,16 @@ void RemoteBattle_BattleTick(void)
         u16 hash = gBattleResults.battleTurnCounter;
         u8 i;
         u8 slot;
+        bool8 loaded = TRUE;
 
+        // Only once every battler's Pokémon has been loaded.
+        for (i = 0; i < gBattlersCount; i++)
+        {
+            if (gBattleMons[i].species == SPECIES_NONE)
+                loaded = FALSE;
+        }
+        if (!loaded)
+            goto hashDone;
         for (i = 0; i < gBattlersCount; i++)
         {
             u8 b = IsMirrored() ? (i ^ 1) : i;
@@ -1278,6 +1292,7 @@ void RemoteBattle_BattleTick(void)
         sHaveHash = TRUE;
         sLastTurnSeen = gBattleResults.battleTurnCounter;
     }
+hashDone:
     RemoteSio_Tick();
     RemotePlayer_DrainBattleRx();
     if (RemoteSpectate_Active())
