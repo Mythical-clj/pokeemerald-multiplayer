@@ -70,6 +70,76 @@ static void FreeLookPalettes(void)
     }
 }
 
+// Slots 6-9 and 11 belong to the water reflections of the map's people. They
+// hold nothing until someone stands on water, so on most maps they can carry
+// the colours of other players. A borrowed slot is remembered by its tag and
+// a sum of its colours: when the game patches a reflection into it (or the
+// map changes) the sum no longer matches and the slot is simply taken back.
+#define BORROW_COUNT 5
+static const u8 sBorrowSlot[BORROW_COUNT] = {6, 7, 8, 9, 11};
+static EWRAM_DATA u16 sBorrowTag[BORROW_COUNT] = {0};
+static EWRAM_DATA u16 sBorrowSum[BORROW_COUNT] = {0};
+
+static u16 SlotSum(u8 slot)
+{
+    u16 sum = 0;
+    u8 i;
+
+    for (i = 0; i < 16; i++)
+        sum = sum * 3 + gPlttBufferUnfaded[OBJ_PLTT_ID(slot) + i];
+    return sum;
+}
+
+static bool8 SlotDrawn(u8 slot)
+{
+    u8 i;
+
+    for (i = 0; i < MAX_SPRITES; i++)
+    {
+        if (gSprites[i].inUse && gSprites[i].oam.paletteNum == slot)
+            return TRUE;
+    }
+    return FALSE;
+}
+
+// The slot (normal or borrowed) a look palette is loaded in, or 0xFF.
+static u8 FindLook(u16 tag)
+{
+    u8 idx = IndexOfSpritePaletteTag(tag);
+    u8 k;
+
+    if (idx != 0xFF)
+        return idx;
+    for (k = 0; k < BORROW_COUNT; k++)
+    {
+        if (sBorrowTag[k] == tag)
+        {
+            if (SlotSum(sBorrowSlot[k]) == sBorrowSum[k])
+                return sBorrowSlot[k];
+            sBorrowTag[k] = 0;
+        }
+    }
+    return 0xFF;
+}
+
+static u8 BorrowLookSlot(const struct SpritePalette *sp)
+{
+    u8 k;
+
+    for (k = 0; k < BORROW_COUNT; k++)
+    {
+        u8 slot = sBorrowSlot[k];
+
+        if (SlotDrawn(slot))
+            continue;
+        LoadPalette(sp->data, OBJ_PLTT_ID(slot), PLTT_SIZE_4BPP);
+        sBorrowTag[k] = sp->tag;
+        sBorrowSum[k] = SlotSum(slot);
+        return slot;
+    }
+    return 0xFF;
+}
+
 // Frees the look palettes that no sprite is drawn with. Used when a new look
 // finds the slots full: the palettes of the players on screen stay.
 static void FreeIfUnused(u16 tag, u16 used)
@@ -114,34 +184,28 @@ void PlayerLook_FreeForGame(void)
 // falls back to the plain palette, so a crowd of different looks degrades to
 // the default colours instead of flickering or wearing someone else's.
 static EWRAM_DATA u32 sNextFreeAt = 0;
+#define LOOK_RESERVED_SLOTS 0
 
 // The game's own effects (tall grass, water, ash, doors...) load a palette
 // the first time they are seen, so two slots always stay free for them:
 // without that, a crowd of looks leaves the grass with someone else's colours.
 
-extern const struct SpritePalette gSpritePalette_GeneralFieldEffect1;
-
 static u8 LoadLookPalette(const struct SpritePalette *sp)
 {
-    u8 idx;
+    u8 idx = FindLook(sp->tag);
 
-    if (IndexOfSpritePaletteTag(sp->tag) != 0xFF)
-        return LoadSpritePalette(sp);
-    if (CountFreeSpritePalettes() <= 2 && gMain.vblankCounter1 >= sNextFreeAt)
+    if (idx != 0xFF)
+        return idx;
+    // The reflection slots first: the game's own effects keep their slots.
+    idx = BorrowLookSlot(sp);
+    if (idx != 0xFF)
+        return idx;
+    if (CountFreeSpritePalettes() <= LOOK_RESERVED_SLOTS && gMain.vblankCounter1 >= sNextFreeAt)
     {
         sNextFreeAt = gMain.vblankCounter1 + 30;
         FreeUnusedLookPalettes();
     }
-    // Only four slots are left for looks and the game's own effects. The
-    // palette of tall grass, ripples and footprints is taken first when the
-    // slots run low, so a look can never use up the slot those need.
-    if (CountFreeSpritePalettes() <= 2 && IndexOfSpritePaletteTag(FLDEFF_PAL_TAG_GENERAL_1) == 0xFF)
-    {
-        idx = LoadSpritePalette(&gSpritePalette_GeneralFieldEffect1);
-        if (idx != 0xFF)
-            UpdateSpritePaletteWithWeather(idx);
-    }
-    if (CountFreeSpritePalettes() == 0)
+    if (CountFreeSpritePalettes() <= LOOK_RESERVED_SLOTS)
         return 0xFF;
     return LoadSpritePalette(sp);
 }
@@ -249,7 +313,7 @@ static u8 NearestLoadedLook(const u16 *want, u8 kind, u16 plainTag)
     for (p = 0; p <= 32; p++)
     {
         u16 tag = p == 32 ? plainTag : LOOK_PAL_TAG_BASE + kind * 32 + p;
-        u8 idx = IndexOfSpritePaletteTag(tag);
+        u8 idx = FindLook(tag);
         u32 diff = 0;
 
         if (idx == 0xFF || p == 0)
@@ -297,7 +361,7 @@ void PlayerLook_ApplyToObject(struct ObjectEvent *object, u8 packed)
     }
 
     tag = LOOK_PAL_TAG_BASE + kind * 32 + packed;
-    idx = IndexOfSpritePaletteTag(tag);
+    idx = FindLook(tag);
     if (idx == 0xFF)
     {
         u16 buf[16];
@@ -358,7 +422,7 @@ void PlayerLook_UpdateParents(void)
             continue;
         }
 
-        idx = IndexOfSpritePaletteTag(PARENT_PAL_TAG_BASE + skin);
+        idx = FindLook(PARENT_PAL_TAG_BASE + skin);
         if (idx == 0xFF)
         {
             u16 buf[16];
@@ -432,7 +496,7 @@ void PlayerLook_ApplyToReflection(struct ObjectEvent *object, struct Sprite *ref
         return;
 
     tag = LOOK_PAL_TAG_BASE + 0x100 + kind * 32 + packed;
-    idx = IndexOfSpritePaletteTag(tag);
+    idx = FindLook(tag);
     if (idx == 0xFF)
     {
         u16 buf[16];
