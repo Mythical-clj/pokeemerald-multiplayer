@@ -647,6 +647,7 @@ static void HandleExpMessage(const struct ExpMessage *msg)
 }
 
 static EWRAM_DATA u8 sLastSession = 0;
+static EWRAM_DATA u8 sLastSessionSlot = 0xFF;    // who ran it: every game counts its fights from 1
 
 // Both players talked to the same trainer: each game starts as the host and
 // asks the other to join. The game with the lower seed stays host; the other
@@ -816,9 +817,9 @@ static void HandleStartMessage(u8 slot, const struct StartMessage *msg)
     }
     if (sRole != ROLE_NONE || gMain.inBattle || gRemoteBattleActive)
         return;
-    if (msg->session == 0 || msg->session == sLastSession)
+    if (msg->session == 0 || (msg->session == sLastSession && slot == sLastSessionSlot))
         return;
-    if (msg->session != sStartSession)
+    if (msg->session != sStartSession || slot != sStartSlot)
     {
         sStartSession = msg->session;
         sStartParts = 0;
@@ -1624,6 +1625,7 @@ static void DeclineInvite(void)
 {
     sInviteActive = FALSE;
     sLastSession = sStartSession;       // the same fight is not offered again
+    sLastSessionSlot = sStartSlot;
     sStartParts = 0;
     sDeclineSession = sStartSession;
     sDeclinePending = TRUE;
@@ -1751,6 +1753,7 @@ static void TickGuest(void)
     sRole = ROLE_GUEST;
     sSession = sStartSession;
     sLastSession = sStartSession;
+    sLastSessionSlot = sStartSlot;
     sStartParts = 0;
     sGuestAccepting = TRUE;
     sGuestAcceptAge = 0;
