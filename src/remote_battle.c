@@ -1,5 +1,6 @@
 #include "global.h"
 #include "battle.h"
+#include "money.h"
 #include "battle_setup.h"
 #include "battle_message.h"
 #include "battle_tower.h"
