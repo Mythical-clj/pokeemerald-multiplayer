@@ -1694,7 +1694,8 @@ static void CB2_RemoteBattleDone(void)
     {
         // A battle against a trainer already beaten pays nothing; a first
         // fight pays both players.
-        if (gSaveBlock1Ptr->money > sMoneyBefore)
+        // (the stored value is scrambled: it has to be compared as money)
+        if (GetMoney(&gSaveBlock1Ptr->money) > GetMoney(&sMoneyBefore))
             gSaveBlock1Ptr->money = sMoneyBefore;
         sRematch = FALSE;
     }

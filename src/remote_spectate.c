@@ -1047,6 +1047,7 @@ static void Redraw(void)
 
 static EWRAM_DATA bool8 sAckDue = FALSE;
 static EWRAM_DATA u8 sSavedName[PLAYER_NAME_LENGTH + 1] = {0};
+static EWRAM_DATA u32 sSavedMoney = 0;   // watching a fight pays nothing
 static EWRAM_DATA u8 sSavedGender = 0;
 static EWRAM_DATA u8 sOppLook = 0;
 
@@ -1114,6 +1115,7 @@ static void CB2_SpectateDone(void)
     for (i = 0; i < PLAYER_NAME_LENGTH + 1; i++)
         gSaveBlock2Ptr->playerName[i] = sSavedName[i];
     gSaveBlock2Ptr->playerGender = sSavedGender;
+    gSaveBlock1Ptr->money = sSavedMoney;
     gHitMarker &= ~HITMARKER_NO_ANIMATIONS;
     LoadPlayerParty();
     CalculatePlayerPartyCount();
@@ -1138,6 +1140,7 @@ static void LaunchNpcBattle(const u8 *buf)
     for (i = 0; i < PLAYER_NAME_LENGTH + 1; i++)
         sSavedName[i] = gSaveBlock2Ptr->playerName[i];
     sSavedGender = gSaveBlock2Ptr->playerGender;
+    sSavedMoney = gSaveBlock1Ptr->money;
     for (i = 0; i < PLAYER_NAME_LENGTH + 1; i++)
         gSaveBlock2Ptr->playerName[i] = sTargetName[i];
     gSaveBlock2Ptr->playerGender = (buf[4] & 2) ? FEMALE : MALE;
@@ -1241,6 +1244,7 @@ static void LaunchBattle(void)
     for (i = 0; i < PLAYER_NAME_LENGTH + 1; i++)
         sSavedName[i] = gSaveBlock2Ptr->playerName[i];
     sSavedGender = gSaveBlock2Ptr->playerGender;
+    sSavedMoney = gSaveBlock1Ptr->money;
     for (i = 0; i < PLAYER_NAME_LENGTH + 1; i++)
         gSaveBlock2Ptr->playerName[i] = sTargetName[i];
     gSaveBlock2Ptr->playerGender = (buf[4] & 2) ? FEMALE : MALE;
