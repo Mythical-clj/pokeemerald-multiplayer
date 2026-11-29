@@ -1113,6 +1113,13 @@ bool8 RemoteSpectate_IsWatching(void)
     return sInBattleWatch;
 }
 
+static EWRAM_DATA u8 sSide0Look = 0;
+
+u8 RemoteSpectate_Side0Look(void)
+{
+    return sSide0Look;
+}
+
 u8 RemoteSpectate_OppLook(void)
 {
     return sOppLook;
@@ -1203,6 +1210,7 @@ static void LaunchNpcBattle(const u8 *buf)
     gLinkPlayers[0].gender = gSaveBlock2Ptr->playerGender;
     gRecordedBattleMultiplayerId = 0;
     sOppLook = 0;
+    sSide0Look = buf[5];
     sWatchEnv = buf[16];
     gRemoteVersus = FALSE;
     if (buf[4] & 16)
@@ -1308,6 +1316,7 @@ static void LaunchBattle(void)
     gLinkPlayers[1].gender = (buf[4] & 4) ? FEMALE : MALE;
     gRecordedBattleMultiplayerId = 0;
     sOppLook = buf[6];
+    sSide0Look = buf[5];
     for (i = 0; i < 2; i++)
     {
         for (j = 0; j < 6; j++)

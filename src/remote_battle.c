@@ -2171,6 +2171,19 @@ u8 RemoteBattle_GetPartnerLook(void)
     return gRemoteBattleActive ? sPartnerLook : 0;
 }
 
+// The look of whoever owns this battler. In a fight together the host stands
+// at battler 0 and the guest at battler 2 in both games.
+u8 RemoteBattle_GetLookOfBattler(u8 battler)
+{
+    if (RemoteSpectate_IsWatching())
+        return (battler & 1) ? sPartnerLook : RemoteSpectate_Side0Look();
+    if (!gRemoteBattleActive)
+        return PlayerLook_Pack();
+    if (RemoteBattle_IsCoopFight())
+        return IsLocalBattler(battler) ? PlayerLook_Pack() : sPartnerLook;
+    return battler == 0 ? PlayerLook_Pack() : sPartnerLook;
+}
+
 u8 RemoteBattle_GetPartnerBackPic(void)
 {
     if (gRemoteBattleActive)

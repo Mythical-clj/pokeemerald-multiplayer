@@ -1,6 +1,8 @@
 #include "global.h"
 #include "battle_setup.h"
 #include "remote_spectate.h"
+#include "remote_battle.h"
+#include "player_look.h"
 #include "battle.h"
 #include "battle_ai_script_commands.h"
 #include "battle_anim.h"
@@ -1695,6 +1697,8 @@ static void RecordedPlayerHandleIntroTrainerBallThrow(void)
         trainerPicId = gSaveBlock2Ptr->playerGender;
 
     LoadCompressedPalette(gTrainerBackPicPaletteTable[trainerPicId].data, OBJ_PLTT_ID(paletteNum), PLTT_SIZE_4BPP);
+    if (RemoteSpectate_IsWatching())
+        PlayerLook_ApplyToLoaded(OBJ_PLTT_ID(paletteNum), trainerPicId == FEMALE, RemoteBattle_GetLookOfBattler(gActiveBattler));
 
     gSprites[gBattlerSpriteIds[gActiveBattler]].oam.paletteNum = paletteNum;
 

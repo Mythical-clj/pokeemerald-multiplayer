@@ -1,5 +1,6 @@
 #include "global.h"
 #include "battle.h"
+#include "remote_battle.h"
 #include "battle_anim.h"
 #include "battle_arena.h"
 #include "battle_pyramid.h"
@@ -3912,7 +3913,7 @@ u8 IsMonDisobedient(void)
     s32 calc;
     u8 obedienceLevel = 0;
 
-    if (gBattleTypeFlags & (BATTLE_TYPE_LINK | BATTLE_TYPE_RECORDED_LINK))
+    if (gBattleTypeFlags & (BATTLE_TYPE_LINK | BATTLE_TYPE_RECORDED_LINK) || gRemoteHumanBattle || (gBattleTypeFlags & BATTLE_TYPE_RECORDED))
         return DISOBEDIENCE_OBEDIENT;
     if (GetBattlerSide(gBattlerAttacker) == B_SIDE_OPPONENT)
         return DISOBEDIENCE_OBEDIENT;

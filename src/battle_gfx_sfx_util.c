@@ -729,7 +729,7 @@ void DecompressTrainerBackPic(u16 backPicId, u8 battler)
     if (backPicId == TRAINER_BACK_PIC_BRENDAN || backPicId == TRAINER_BACK_PIC_MAY)
     {
         // Mine for the first slot, the other player's for their partner slot.
-        u8 look = (battler == 0 || !gRemoteBattleActive) ? PlayerLook_Pack() : RemoteBattle_GetPartnerLook();
+        u8 look = RemoteBattle_GetLookOfBattler(battler);
 
         PlayerLook_ApplyToLoaded(OBJ_PLTT_ID(battler), backPicId == TRAINER_BACK_PIC_MAY, look);
     }
