@@ -1,4 +1,5 @@
 #include "global.h"
+#include "constants/field_effects.h"
 #include "event_data.h"
 #include "event_object_movement.h"
 #include "field_player_avatar.h"
@@ -117,18 +118,30 @@ static EWRAM_DATA u32 sNextFreeAt = 0;
 // The game's own effects (tall grass, water, ash, doors...) load a palette
 // the first time they are seen, so two slots always stay free for them:
 // without that, a crowd of looks leaves the grass with someone else's colours.
-#define LOOK_RESERVED_SLOTS 0
+
+extern const struct SpritePalette gSpritePalette_GeneralFieldEffect1;
 
 static u8 LoadLookPalette(const struct SpritePalette *sp)
 {
+    u8 idx;
+
     if (IndexOfSpritePaletteTag(sp->tag) != 0xFF)
         return LoadSpritePalette(sp);
-    if (CountFreeSpritePalettes() <= LOOK_RESERVED_SLOTS && gMain.vblankCounter1 >= sNextFreeAt)
+    if (CountFreeSpritePalettes() <= 2 && gMain.vblankCounter1 >= sNextFreeAt)
     {
         sNextFreeAt = gMain.vblankCounter1 + 30;
         FreeUnusedLookPalettes();
     }
-    if (CountFreeSpritePalettes() <= LOOK_RESERVED_SLOTS)
+    // Only four slots are left for looks and the game's own effects. The
+    // palette of tall grass, ripples and footprints is taken first when the
+    // slots run low, so a look can never use up the slot those need.
+    if (CountFreeSpritePalettes() <= 2 && IndexOfSpritePaletteTag(FLDEFF_PAL_TAG_GENERAL_1) == 0xFF)
+    {
+        idx = LoadSpritePalette(&gSpritePalette_GeneralFieldEffect1);
+        if (idx != 0xFF)
+            UpdateSpritePaletteWithWeather(idx);
+    }
+    if (CountFreeSpritePalettes() == 0)
         return 0xFF;
     return LoadSpritePalette(sp);
 }
