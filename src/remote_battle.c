@@ -326,6 +326,48 @@ static u8 SendByte(u16 offset)
     return 0;
 }
 
+// A key made only of what matters in a fight. Things that drift while
+// walking (friendship, experience, egg steps) are left out, so the team that
+// was sent stays the same, and so does its tag, until something real changes.
+// A tag that moved every 30 s made the host's start message stale (the
+// "Join?" question never appeared).
+static u32 BattleKeyOfTeam(const u8 *pick, u8 count)
+{
+    u32 key = 2166136261u;
+    u8 i, m;
+
+    key = (key ^ count) * 16777619u;
+    for (i = 0; i < count; i++)
+    {
+        struct Pokemon *mon = &gPlayerParty[pick[i]];
+
+        key = (key ^ GetMonData(mon, MON_DATA_SPECIES)) * 16777619u;
+        key = (key ^ GetMonData(mon, MON_DATA_PERSONALITY)) * 16777619u;
+        key = (key ^ GetMonData(mon, MON_DATA_OT_ID)) * 16777619u;
+        key = (key ^ GetMonData(mon, MON_DATA_LEVEL)) * 16777619u;
+        key = (key ^ GetMonData(mon, MON_DATA_HP)) * 16777619u;
+        key = (key ^ GetMonData(mon, MON_DATA_MAX_HP)) * 16777619u;
+        key = (key ^ GetMonData(mon, MON_DATA_STATUS)) * 16777619u;
+        key = (key ^ GetMonData(mon, MON_DATA_HELD_ITEM)) * 16777619u;
+        for (m = 0; m < 4; m++)
+        {
+            key = (key ^ GetMonData(mon, MON_DATA_MOVE1 + m)) * 16777619u;
+            key = (key ^ GetMonData(mon, MON_DATA_PP1 + m)) * 16777619u;
+        }
+    }
+    for (i = 0; i < PLAYER_NAME_LENGTH; i++)
+        key = (key ^ gSaveBlock2Ptr->playerName[i]) * 16777619u;
+    for (i = 0; i < PHRASE_WORDS; i++)
+    {
+        key = (key ^ gSaveBlock1Ptr->easyChatBattleStart[i]) * 16777619u;
+        key = (key ^ gSaveBlock1Ptr->easyChatBattleWon[i]) * 16777619u;
+        key = (key ^ gSaveBlock1Ptr->easyChatBattleLost[i]) * 16777619u;
+    }
+    return key;
+}
+
+static EWRAM_DATA u32 sBattleKey = 0;
+
 static void RefreshSendBuffer(void)
 {
     u8 pick[SEND_SIZE];
@@ -333,6 +375,11 @@ static void RefreshSendBuffer(void)
     u16 i;
     u8 tag;
     u32 hash;
+    u32 key = BattleKeyOfTeam(pick, count);
+
+    if (sSendValid && count != 0 && key == sBattleKey)
+        return;     // nothing that matters changed: keep the team and tag as sent
+    sBattleKey = key;
 
     for (i = 0; i < SEND_SIZE; i++)
     {
