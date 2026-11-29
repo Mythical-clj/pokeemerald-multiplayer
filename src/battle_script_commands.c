@@ -917,6 +917,8 @@ static void Cmd_attackcanceler(void)
 {
     s32 i;
 
+    RemoteBattle_ReseedAction();
+
     if (gBattleOutcome != 0)
     {
         gCurrentActionFuncId = B_ACTION_FINISHED;

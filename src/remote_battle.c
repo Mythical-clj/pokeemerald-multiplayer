@@ -18,6 +18,7 @@
 #include "remote_sio.h"
 #include "remote_social.h"
 #include "remote_spectate.h"
+#include "recorded_battle.h"
 #include "battle_transition.h"
 #include "constants/opponents.h"
 #include "overworld.h"
@@ -1313,6 +1314,29 @@ void RemoteBattle_ApplySeed(void)
         gRngValue = sSeed;
         gAiRngValue = sSeed ^ 0x6D2B79F5;
     }
+}
+
+// Called as every attack begins. The random numbers restart from a value made
+// of the shared seed, the turn and the action's place in it, so whatever one
+// game spent on its own (a different animation, a lagging frame) cannot make
+// the two games, or a watcher, roll different hits and critical hits later.
+void RemoteBattle_ReseedAction(void)
+{
+    u32 base;
+
+    if (RemoteSpectate_IsWatching())
+        base = gRecordedBattleRngSeed;
+    else if (gRemoteHumanBattle)
+        base = sSeed;
+    else if (RemoteSpectate_Active())
+        base = gRecordedBattleRngSeed;
+    else
+        return;
+
+    base ^= 0x9E3779B9u;
+    base = base * 2654435761u + gBattleResults.battleTurnCounter * 65599u;
+    base = base * 2654435761u + gCurrentTurnActionNumber * 40503u + 12345u;
+    gRngValue = base;
 }
 
 void RemoteBattle_BattleTick(void)
