@@ -1862,6 +1862,7 @@ bool8 RemoteBattle_ShouldRematch(void)
         return FALSE;
 
     sRematch = TRUE;
+    sMoneyBefore = gSaveBlock1Ptr->money;
     sLockedSlot = slot;
     return TRUE;
 }
@@ -1898,7 +1899,7 @@ static void CB2_RemoteBattleDone(void)
         // A battle against a trainer already beaten pays nothing; a first
         // fight pays both players.
         // (the stored value is scrambled: it has to be compared as money)
-        if (GetMoney(&gSaveBlock1Ptr->money) > GetMoney(&sMoneyBefore))
+        if (gRemoteBattleActive && GetMoney(&gSaveBlock1Ptr->money) > GetMoney(&sMoneyBefore))
             gSaveBlock1Ptr->money = sMoneyBefore;
         sRematch = FALSE;
     }
@@ -2176,7 +2177,7 @@ u8 RemoteBattle_GetPartnerLook(void)
 u8 RemoteBattle_GetLookOfBattler(u8 battler)
 {
     if (RemoteSpectate_IsWatching())
-        return (battler & 1) ? sPartnerLook : RemoteSpectate_Side0Look();
+        return battler == 0 ? RemoteSpectate_Side0Look() : sPartnerLook;
     if (!gRemoteBattleActive)
         return PlayerLook_Pack();
     if (RemoteBattle_IsCoopFight())
