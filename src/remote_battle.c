@@ -709,6 +709,8 @@ static EWRAM_DATA u8 sCompGuestTag = 0;
 static EWRAM_DATA u16 sCompTrainerA = 0;
 static EWRAM_DATA u16 sCompTrainerB = 0;
 static EWRAM_DATA u8 sCompFlags = 0;
+static EWRAM_DATA u32 sCompSpeechA = 0;
+static EWRAM_DATA u32 sCompSpeechB = 0;
 
 bool8 RemoteBattle_Yielded(void)
 {
@@ -729,6 +731,8 @@ static void UndoHostSetup(void)
     gTrainerBattleOpponent_B = sTrainerBBefore;
 }
 
+static u32 UnpackRomAddress(const u8 *b);
+
 static void HandleCompetingStart(u8 slot, const struct StartMessage *msg)
 {
     if (msg->session == 0 || slot != sPartnerSlot)
@@ -737,6 +741,13 @@ static void HandleCompetingStart(u8 slot, const struct StartMessage *msg)
     {
         sCompSession = msg->session;
         sCompParts = 0;
+    }
+    if (msg->part == 3)
+    {
+        // What the other game's trainers say when they lose.
+        sCompSpeechA = UnpackRomAddress(msg->data);
+        sCompSpeechB = UnpackRomAddress(msg->data + 3);
+        return;
     }
     if (msg->part == 0)
     {
@@ -755,9 +766,9 @@ static void HandleCompetingStart(u8 slot, const struct StartMessage *msg)
     if (sCompParts != 3)
         return;
 
-    // The same trainer, the same teams, and the other game's seed is lower.
-    if (sCompTrainerA != sTrainerA || sCompTrainerB != sTrainerB)
-        return;
+    // Both players challenged at the same time (the same trainer or two
+    // different ones): the teams must match what each side chose, and the one
+    // with the lower seed hosts. The other joins that fight at once.
     if (sCompGuestTag != sSendTag || sCompHostTag != sGuestTag || !sSendValid)
         return;
     if (sCompSeed >= sSeed)
@@ -768,6 +779,10 @@ static void HandleCompetingStart(u8 slot, const struct StartMessage *msg)
     sYielded = TRUE;
 
     sSeed = sCompSeed;
+    sTrainerA = sCompTrainerA;
+    sTrainerB = sCompTrainerB;
+    sSpeechA = sCompSpeechA;
+    sSpeechB = sCompSpeechB;
     sHostTag = sCompHostTag;
     sGuestTag = sCompGuestTag;
     sStartFlags = sCompFlags;
