@@ -1516,11 +1516,14 @@ void RemoteSpectate_Start(void)
     const u8 *name = slot < REMOTE_MAX_PLAYERS ? RemoteBattle_GetNameOfSlot(slot) : NULL;
     u8 i;
 
-    if (name == NULL)
+    if (slot >= REMOTE_MAX_PLAYERS)
     {
         CreateTask(Task_ResumeScript, 80);
         return;
     }
+    // Their team need not have arrived: the fight brings its own names.
+    if (name == NULL)
+        name = gText_Friend;
     sWatchSlot = slot;
     for (i = 0; i < PLAYER_NAME_LENGTH; i++)
         sTargetName[i] = name[i];
