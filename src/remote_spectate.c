@@ -51,6 +51,10 @@
 #define INFO_PERIOD_FRAMES      60
 #define INFO_PERIOD_WATCHED     30
 #define JOIN_PERIOD_FRAMES      30
+#define JOIN_PERIOD_LOADING     10      // while the battle is still being set up
+#define NEED_PERIOD_FRAMES      10      // the watcher says which setup pieces it still lacks
+#define ACK_PERIOD_FRAMES       10      // and how far the replay has got (a loss is noticed in 20 frames)
+#define NEED_FRESH_FRAMES       60
 #define WATCHED_FRAMES          150     // somebody asked within the last 2.5 s
 #define FIGHT_FRESH_FRAMES      180     // heard from a fighter within 3 s
 #define LOST_FRAMES             300     // the fighter said nothing for 5 s: it is over
@@ -120,6 +124,9 @@ static EWRAM_DATA u32 sLastSample = 0;
 static EWRAM_DATA bool8 sSetupDone[REMOTE_MAX_PLAYERS] = {0};
 static EWRAM_DATA u8 sSetupCursor = 0;      // one cycle of setup chunks, heard by every watcher
 static EWRAM_DATA u16 sPrevAck[REMOTE_MAX_PLAYERS][4] = {{0}};
+static EWRAM_DATA u32 sNeedAt[REMOTE_MAX_PLAYERS] = {0};            // 0: no request yet
+static EWRAM_DATA u8 sNeedFirst[REMOTE_MAX_PLAYERS] = {0};
+static EWRAM_DATA u8 sNeedMask[REMOTE_MAX_PLAYERS][8] = {{0}};
 
 #define SETUP_MONS      8
 #define SETUP_PHRASE_BYTES  48      // the opponent's "won" and "lost" phrases, then the fighter's own
@@ -546,6 +553,30 @@ void RemoteSpectate_BroadcastTick(void)
     {
         u8 chunk[8];
         u8 j;
+        u8 idx = sSetupCursor;
+        u8 needBit = 0xFF;
+
+        // A watcher that says which pieces it lacks gets exactly those, first
+        // one first; one that has not said anything gets the whole cycle.
+        if (sNeedAt[w] != 0 && now - sNeedAt[w] < NEED_FRESH_FRAMES)
+        {
+            u8 bit;
+
+            for (bit = 0; bit < 64; bit++)
+            {
+                if (sNeedMask[w][bit >> 3] & (1 << (bit & 7)))
+                    break;
+            }
+            if (bit == 64)
+                return;     // everything asked for was sent: wait for the next list
+            if (sNeedFirst[w] + bit >= SetupTotal())
+            {
+                sNeedMask[w][bit >> 3] &= ~(1 << (bit & 7));
+                return;
+            }
+            needBit = bit;
+            idx = sNeedFirst[w] + bit;
+        }
 
         if (sNpcFight)
         {
@@ -558,9 +589,9 @@ void RemoteSpectate_BroadcastTick(void)
                 sNpcSpeechLen[0] = SpeechLen(BattleSetup_GetDefeatSpeech(FALSE));
                 sNpcSpeechLen[1] = SpeechLen(BattleSetup_GetDefeatSpeech(TRUE));
             }
-            BuildNpcChunk(sSetupCursor, chunk);
+            BuildNpcChunk(idx, chunk);
         }
-        else if (sSetupCursor == 0)
+        else if (idx == 0)
         {
             u32 seed = RemoteBattle_GetSeed();
 
@@ -581,7 +612,7 @@ void RemoteSpectate_BroadcastTick(void)
         {
             for (j = 0; j < 8; j++)
             {
-                u16 at = (sSetupCursor - 1) * 8 + j;
+                u16 at = (idx - 1) * 8 + j;
 
                 if (at < SETUP_MONS * sizeof(struct Pokemon))
                 {
@@ -604,8 +635,13 @@ void RemoteSpectate_BroadcastTick(void)
                 }
             }
         }
-        if (SpecSend(SUB_SPEC_SETUP, sSetupCursor, 0, chunk))
-            sSetupCursor = (sSetupCursor + 1) % SetupTotal();
+        if (SpecSend(SUB_SPEC_SETUP, idx, 0, chunk))
+        {
+            if (needBit != 0xFF)
+                sNeedMask[w][needBit >> 3] &= ~(1 << (needBit & 7));
+            else
+                sSetupCursor = (sSetupCursor + 1) % SetupTotal();
+        }
         return;
     }
     for (i = 0; i < 4; i++)
@@ -691,6 +727,7 @@ static void HandleJoin(u8 slot, const u8 *data)
             sPrevAck[slot][i] = 0;
         }
         sSetupDone[slot] = FALSE;
+        sNeedAt[slot] = 0;
     }
     sWatchedUntil[slot] = now + WATCHED_FRAMES;
     sLastJoin = now;
@@ -809,6 +846,18 @@ void RemoteSpectate_HandleRx(u8 slot, const struct RemoteEvent *event)
         HandleJoin(slot, data);
         return;
     }
+    if (sub == SUB_SPEC_NEED)
+    {
+        if (RemoteSpectate_Active() && gMain.inBattle && b == (NameTagOf(gSaveBlock2Ptr->playerName) & 0xFF))
+        {
+            sWatchedUntil[slot] = now + WATCHED_FRAMES;
+            sNeedFirst[slot] = a;
+            for (i = 0; i < 8; i++)
+                sNeedMask[slot][i] = data[i];
+            sNeedAt[slot] = now | 1;
+        }
+        return;
+    }
     if (sub == SUB_SPEC_ACK)
     {
         if (RemoteSpectate_Active() && gMain.inBattle && b == (NameTagOf(gSaveBlock2Ptr->playerName) & 0xFF))
@@ -855,6 +904,8 @@ void RemoteSpectate_HandleRx(u8 slot, const struct RemoteEvent *event)
                 buf[a * 8 + i] = data[i];
             sSetupMask[a / 8] |= 1 << (a % 8);
             sSetupGot++;
+            if ((sSetupGot & 7) == 0)
+                sDirty = TRUE;
             if (a == 0 && data[7] != 0 && data[7] <= SETUP_CHUNKS_MAX)
                 sSetupTotal = data[7];
             if ((sSetupMask[0] & 1) && sSetupGot >= sSetupTotal)
@@ -975,6 +1026,7 @@ static const u8 sText_Lv[] = _("Lv");
 static const u8 sText_Slash[] = _("/");
 static const u8 sText_Waiting[] = _("Getting the battle ready...");
 static const u8 sText_Over[] = _("The battle is over.");
+static const u8 sText_NoStart[] = _("Could not join the battle.");
 static const u8 sText_Slp[] = _("SLP");
 static const u8 sText_Psn[] = _("PSN");
 static const u8 sText_Brn[] = _("BRN");
@@ -1094,11 +1146,21 @@ static void Redraw(void)
     DrawMonCard(2, 1, 96, TRUE);
     FillWindowPixelRect(0, PIXEL_FILL(COL_SHADOW), 0, 132, 240, 1);
     if (sOver)
-        PrintAt(sText_Over, 0, 136);
+        PrintAt(sSetupGot == 0 ? sText_NoStart : sText_Over, 0, 136);
     else if (sLineCount != 0)
         PrintAt(sLines[sLineCount - 1], 0, 136);
     else
-        PrintAt(sText_Waiting, 0, 136);
+    {
+        u8 *q = StringCopy(buf, sText_Waiting);
+
+        if (sSetupTotal != 0 && sSetupGot != 0)
+        {
+            q = ConvertIntToDecimalStringN(q, (sSetupGot * 100) / sSetupTotal, STR_CONV_MODE_LEFT_ALIGN, 3);
+            *q++ = CHAR_PERCENT;
+            *q = EOS;
+        }
+        PrintAt(buf, 0, 136);
+    }
     CopyWindowToVram(0, COPYWIN_FULL);
     sDirty = FALSE;
 }
@@ -1149,18 +1211,54 @@ static bool8 SendAck(void)
     return SpecSend(SUB_SPEC_ACK, sSetupReady ? 1 : 0, NameTagOf(sTargetName) & 0xFF, data);
 }
 
-// Tells the fighters somebody is watching and what has arrived so far.
+static EWRAM_DATA u32 sLastNeedSent = 0;
+static EWRAM_DATA u32 sLastAckSent = 0;
+
+// The setup pieces still missing, as a list the fighter answers exactly.
+static bool8 SendNeed(void)
+{
+    u8 data[8] = {0};
+    u8 first = 0xFF;
+    u8 i;
+
+    for (i = 0; i < sSetupTotal; i++)
+    {
+        if (!(sSetupMask[i / 8] & (1 << (i % 8))))
+        {
+            first = i;
+            break;
+        }
+    }
+    if (first == 0xFF)
+        return TRUE;
+    for (i = 0; i < 64 && first + i < sSetupTotal; i++)
+    {
+        u8 at = first + i;
+
+        if (!(sSetupMask[at / 8] & (1 << (at % 8))))
+            data[i >> 3] |= 1 << (i & 7);
+    }
+    return SpecSend(SUB_SPEC_NEED, first, NameTagOf(sTargetName) & 0xFF, data);
+}
+
+// Tells the fighters somebody is watching, what setup is still missing and
+// what has arrived of the replay. One message per frame at most.
 static void SendHeartbeats(u32 now)
 {
-    if (now - sLastJoinSent >= JOIN_PERIOD_FRAMES)
+    if (now - sLastJoinSent >= (sSetupReady ? JOIN_PERIOD_FRAMES : JOIN_PERIOD_LOADING))
     {
         SendJoin();
         sLastJoinSent = now;
-        sAckDue = TRUE;
     }
-    else if (sAckDue && SendAck())
+    else if (!sSetupReady && now - sLastNeedSent >= NEED_PERIOD_FRAMES)
     {
-        sAckDue = FALSE;
+        if (SendNeed())
+            sLastNeedSent = now;
+    }
+    else if (now - sLastAckSent >= ACK_PERIOD_FRAMES)
+    {
+        if (SendAck())
+            sLastAckSent = now;
     }
 }
 
@@ -1556,6 +1654,8 @@ void RemoteSpectate_Start(void)
     sDirty = TRUE;
     sWatching = TRUE;
     sLastJoinSent = 0;
+    sLastNeedSent = 0;
+    sLastAckSent = 0;
     sAckDue = FALSE;
     for (i = 0; i < 4; i++)
         sRecRecv[i] = 0;

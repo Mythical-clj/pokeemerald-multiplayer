@@ -7,6 +7,7 @@ struct RemoteEvent;
 
 #define SUB_SPEC_SETUP  20  // a = chunk, 8 bytes: seed/flags, then the two starting teams
 #define SUB_SPEC_REC    21  // a = battler, b = count, 8 bytes: position (2) + up to 6 recorded bytes
+#define SUB_SPEC_NEED   23  // watcher to fighter: a = first missing setup chunk, b = tag low byte, 8 bytes: bit i = chunk a+i is missing
 #define SUB_SPEC_ACK    22  // watcher to fighters: a = setup done, b = tag low byte, 4 x u16 bytes received
 
 // Message kinds inside REMOTE_EVENT_SOCIAL (sub byte). Anything from here up
