@@ -1668,7 +1668,7 @@ static void DeclineInvite(void)
 
 // This game is free to be asked: out in the field, not busy with anything,
 // and it can build the same battle (same trainer, the teams the host chose).
-static u8 sInviteWhyLast = 0xFF;
+EWRAM_DATA static u8 sInviteWhyLast = 0;     // the last blocker reported, plus one
 
 // 0 = can be invited, otherwise why not (sent to the client's log).
 static u8 InviteBlocker(void)
@@ -1699,11 +1699,11 @@ static bool8 CanBeInvited(void)
 {
     u8 why = InviteBlocker();
 
-    if (why != sInviteWhyLast)
+    if (why + 1 != sInviteWhyLast)
     {
         u8 d[8] = {0};
 
-        sInviteWhyLast = why;
+        sInviteWhyLast = why + 1;
         d[0] = sSendTag;
         d[1] = sGuestTag;
         d[2] = sPeers[sStartSlot].readyTag;
