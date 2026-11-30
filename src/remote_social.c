@@ -90,6 +90,7 @@ struct MailInbox
 static EWRAM_DATA u8 sState = ST_IDLE;
 static EWRAM_DATA u8 sKind = 0;
 static EWRAM_DATA u8 sPeer = 0;
+static EWRAM_DATA u8 sPeerName[PLAYER_NAME_LENGTH + 1] = {0};
 static EWRAM_DATA u8 sSession = 0;
 static EWRAM_DATA u8 sSessionCounter = 0;
 static EWRAM_DATA u16 sTimer = 0;
@@ -826,6 +827,13 @@ void RemoteSocial_Prepare(void)
     sPeer = slot;
     name = RemoteBattle_GetNameOfSlot(slot);
     StringCopy(gStringVar1, name != NULL ? name : gText_Friend);
+    // Kept for the mail: the other player's team can start sending again
+    // (and their name vanishes for a few seconds) while this one is written.
+    if (name != NULL)
+        StringCopyN(sPeerName, name, PLAYER_NAME_LENGTH);
+    else
+        sPeerName[0] = EOS;
+    sPeerName[PLAYER_NAME_LENGTH] = EOS;
     // 1: free, 2: busy, 3: the other player's team has not arrived yet
     if (gPlayerPartyCount == 0)
         gSpecialVar_Result = 4;     // no Pokemon yet: nothing to do with other players
@@ -1186,7 +1194,7 @@ void RemoteSocial_SendChat(void)
 {
     u8 i;
     bool8 any = FALSE;
-    const u8 *name = RemoteBattle_GetNameOfSlot(sPeer);
+    const u8 *name = sPeerName[0] != EOS ? sPeerName : RemoteBattle_GetNameOfSlot(sPeer);
 
     for (i = 0; i < CHAT_WORDS; i++)
     {
