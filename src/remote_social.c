@@ -821,6 +821,16 @@ void RemoteSocial_Prepare(void)
         gSpecialVar_Result = 3;
     else
         gSpecialVar_Result = 1;
+    {
+        u8 d[8] = {0};
+
+        d[0] = gPlayerPartyCount;
+        d[1] = sState;
+        d[2] = RemoteSpectate_IsFighting(slot);
+        d[3] = name != NULL;
+        d[4] = slot;
+        RemoteSocial_SendDebug(0xF1, gSpecialVar_Result, d);
+    }
 }
 
 void RemoteSocial_SendRequest(void)

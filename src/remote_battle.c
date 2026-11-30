@@ -1668,22 +1668,50 @@ static void DeclineInvite(void)
 
 // This game is free to be asked: out in the field, not busy with anything,
 // and it can build the same battle (same trainer, the teams the host chose).
-static bool8 CanBeInvited(void)
+static u8 sInviteWhyLast = 0xFF;
+
+// 0 = can be invited, otherwise why not (sent to the client's log).
+static u8 InviteBlocker(void)
 {
     struct PeerTeam *peer = &sPeers[sStartSlot];
     u8 gender;
 
     if (gMain.inBattle || gMain.callback2 != CB2_Overworld || ArePlayerFieldControlsLocked())
-        return FALSE;
+        return 1;
     if (gPlayerAvatar.tileTransitionState != T_NOT_MOVING)
-        return FALSE;
+        return 2;
     if (sTrainerA == 0 || sTrainerA >= TRAINERS_COUNT)
-        return FALSE;
-    if (!sSendValid || sSendTag != sGuestTag)
-        return FALSE;
-    if (!peer->ready || peer->readyTag != sHostTag)
-        return FALSE;
-    return RemotePlayer_SlotIsNear(sStartSlot, PARTNER_MAX_DISTANCE + 2, &gender);
+        return 3;
+    if (!sSendValid)
+        return 4;
+    if (sSendTag != sGuestTag)
+        return 5;       // the host has an old copy of this player's team
+    if (!peer->ready)
+        return 6;       // the host's team has not fully arrived
+    if (peer->readyTag != sHostTag)
+        return 7;       // the host's team changed since they chose
+    if (!RemotePlayer_SlotIsNear(sStartSlot, PARTNER_MAX_DISTANCE + 2, &gender))
+        return 8;
+    return 0;
+}
+
+static bool8 CanBeInvited(void)
+{
+    u8 why = InviteBlocker();
+
+    if (why != sInviteWhyLast)
+    {
+        u8 d[8] = {0};
+
+        sInviteWhyLast = why;
+        d[0] = sSendTag;
+        d[1] = sGuestTag;
+        d[2] = sPeers[sStartSlot].readyTag;
+        d[3] = sHostTag;
+        d[4] = sStartSlot;
+        RemoteSocial_SendDebug(0xF4, why, d);
+    }
+    return why == 0;
 }
 
 // "<host> is fighting <class> <name>! You joined in!" for the joining player.

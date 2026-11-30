@@ -1463,6 +1463,19 @@ static void CB2_Spectate(void)
         RemoteSio_Tick();
         RemotePlayer_DrainBattleRx();
         SendHeartbeats(now);
+        if ((now & 63) == 0)
+        {
+            u8 d[8] = {0};
+            u32 quiet = (now - sLastHeard) / 60;
+
+            d[0] = sSetupGot;
+            d[1] = sSetupTotal;
+            d[2] = sGotData;
+            d[3] = sSetupReady;
+            d[4] = quiet > 255 ? 255 : quiet;
+            d[5] = sOver;
+            RemoteSocial_SendDebug(0xF3, sState, d);
+        }
         if (sSetupReady && !sOver)
         {
             LaunchBattle();
@@ -1521,6 +1534,12 @@ void RemoteSpectate_Start(void)
     {
         CreateTask(Task_ResumeScript, 80);
         return;
+    }
+    {
+        u8 d[8] = {0};
+
+        d[0] = name != NULL;
+        RemoteSocial_SendDebug(0xF2, slot, d);
     }
     // Their team need not have arrived: the fight brings its own names.
     if (name == NULL)
