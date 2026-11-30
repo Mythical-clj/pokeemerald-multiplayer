@@ -1428,6 +1428,9 @@ static void CB2_Spectate(void)
             for (k = 0; k < 4; k++)
                 sIconSpecies[k] = SPECIES_NONE;
         }
+        // The icons find their colours at palette slots 0 to 2: nothing else
+        // may hold a sprite palette when they are loaded.
+        FreeAllSpritePalettes();
         LoadMonIconPalettes();
         ResetBgsAndClearDma3BusyFlags(0);
         InitBgsFromTemplates(0, sSpecBgTemplates, ARRAY_COUNT(sSpecBgTemplates));
