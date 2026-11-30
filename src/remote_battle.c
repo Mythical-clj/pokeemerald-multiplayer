@@ -53,7 +53,10 @@ static void CB2_RemoteBattleDone(void);
 #define CHUNK_BYTES         6
 #define CHUNK_COUNT         ((PAYLOAD_BYTES + CHUNK_BYTES - 1) / CHUNK_BYTES)
 
-#define CHUNK_PERIOD_FRAMES     5       // one chunk per 5 frames: a full cycle in about 4 s
+#define CHUNK_PERIOD_FRAMES     4       // steady state: one chunk per 4 frames (a late arrival is caught within about 5 s)
+#define CHUNK_BURST_FRAMES      2       // after a change: one chunk per 2 frames, a full cycle in about 2.5 s
+#define CHUNK_BURST_CYCLES      3       // how many cycles are sent that fast
+#define STAGE_IDLE_FRAMES       180     // an unfinished team nobody is still sending is dropped
 #define REFRESH_PERIOD_FRAMES   30      // how often the local team is read again
 #define PARTNER_MAX_DISTANCE    5       // tiles (Manhattan) between the players
 
@@ -195,6 +198,14 @@ EWRAM_DATA bool8 gRemoteHumanBattle = FALSE;
 EWRAM_DATA bool8 gRemoteVersus = FALSE;
 
 static EWRAM_DATA struct PeerTeam sPeers[REMOTE_MAX_PLAYERS] = {0};
+
+// A new team is put together here and only replaces the one in use when it is
+// complete, so the other player never drops out ("not ready") while their
+// team is being sent again. One at a time: a second player's new team waits.
+static EWRAM_DATA struct PeerTeam sStage = {0};
+static EWRAM_DATA u8 sStageSlot = 0;     // the slot being put together + 1, 0 = none
+static EWRAM_DATA u16 sStageIdle = 0;
+static EWRAM_DATA u16 sBurstLeft = 0;
 
 // What the local player sends.
 static EWRAM_DATA struct Pokemon sSendMons[SEND_SIZE] = {0};
@@ -422,6 +433,9 @@ static void RefreshSendBuffer(void)
     sSendCount = count;
     sSendTag = tag;
     sSendValid = count != 0;
+    // Start the new team from its first piece, and send it quickly for a while.
+    sSendCursor = 0;
+    sBurstLeft = CHUNK_COUNT * CHUNK_BURST_CYCLES;
 }
 
 // ---------------------------------------------------------------------------
@@ -458,6 +472,8 @@ static void SendNextChunk(void)
         data[i] = SendByte(sSendCursor * CHUNK_BYTES + i);
     if (!PushMessage(REMOTE_EVENT_BPARTY, sSendCursor, sSendTag, RemotePlayer_NextTxSeq(), data))
         return;
+    if (sBurstLeft != 0)
+        sBurstLeft--;
     sSendCursor++;
     if (sSendCursor >= CHUNK_COUNT)
         sSendCursor = 0;
@@ -549,7 +565,7 @@ static void CompleteTeam(struct PeerTeam *peer)
 static void HandlePartyChunk(u8 slot, const struct PartyChunk *chunk)
 {
     struct PeerTeam *peer = &sPeers[slot];
-    u8 *dest = (u8 *)peer;
+    u8 *dest = (u8 *)&sStage;
     u8 i;
 
     if (chunk->idx >= CHUNK_COUNT || chunk->tag == 0)
@@ -559,16 +575,20 @@ static void HandlePartyChunk(u8 slot, const struct PartyChunk *chunk)
         return;
     if (peer->ready && chunk->tag == peer->readyTag)
         return;
-    if (chunk->tag != peer->asmTag)
+    if (sStageSlot != slot + 1 || chunk->tag != sStage.asmTag)
     {
-        // The sender's team changed: start over.
-        peer->asmTag = chunk->tag;
-        peer->gotCount = 0;
-        peer->ready = FALSE;
-        for (i = 0; i < sizeof(peer->got); i++)
-            peer->got[i] = 0;
+        // Another player's team is being put together: wait for it.
+        if (sStageSlot != 0 && sStageSlot != slot + 1)
+            return;
+        // The sender's team changed: start over (the old team stays in use).
+        sStageSlot = slot + 1;
+        sStage.asmTag = chunk->tag;
+        sStage.gotCount = 0;
+        for (i = 0; i < sizeof(sStage.got); i++)
+            sStage.got[i] = 0;
     }
-    if (peer->got[chunk->idx >> 3] & (1 << (chunk->idx & 7)))
+    sStageIdle = 0;
+    if (sStage.got[chunk->idx >> 3] & (1 << (chunk->idx & 7)))
         return;
     for (i = 0; i < CHUNK_BYTES; i++)
     {
@@ -577,10 +597,17 @@ static void HandlePartyChunk(u8 slot, const struct PartyChunk *chunk)
         if (o < PAYLOAD_BYTES)
             dest[o] = chunk->data[i];
     }
-    peer->got[chunk->idx >> 3] |= 1 << (chunk->idx & 7);
-    peer->gotCount++;
-    if (peer->gotCount == CHUNK_COUNT)
-        CompleteTeam(peer);
+    sStage.got[chunk->idx >> 3] |= 1 << (chunk->idx & 7);
+    sStage.gotCount++;
+    if (sStage.gotCount == CHUNK_COUNT)
+    {
+        CompleteTeam(&sStage);
+        memcpy(peer, &sStage, PAYLOAD_BYTES);
+        peer->asmTag = sStage.asmTag;
+        peer->readyTag = sStage.readyTag;
+        peer->ready = sStage.ready;
+        sStageSlot = 0;
+    }
 }
 
 static void ApplyAward(u32 personality, u16 species, u16 exp)
@@ -1547,6 +1574,8 @@ void RemoteBattle_Init(void)
     }
     sSendValid = FALSE;
     sSendCursor = 0;
+    sStageSlot = 0;
+    sBurstLeft = 0;
 }
 
 bool8 RemoteBattle_AwaitingStartAck(void)
@@ -1869,7 +1898,9 @@ void RemoteBattle_Tick(void)
     }
     TickHostStart();
     TickGuest();
-    if (sSendValid && sFrame % CHUNK_PERIOD_FRAMES == 0)
+    if (sStageSlot != 0 && ++sStageIdle > STAGE_IDLE_FRAMES)
+        sStageSlot = 0;
+    if (sSendValid && sFrame % (sBurstLeft != 0 ? CHUNK_BURST_FRAMES : CHUNK_PERIOD_FRAMES) == 0)
         SendNextChunk();
     SendPendingAwards();
 }
