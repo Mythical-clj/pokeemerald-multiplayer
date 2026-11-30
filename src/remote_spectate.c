@@ -1,4 +1,5 @@
 #include "global.h"
+#include "strings.h"
 #include "malloc.h"
 #include "bg.h"
 #include "battle.h"
