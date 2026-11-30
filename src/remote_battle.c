@@ -736,6 +736,7 @@ static EWRAM_DATA u8 sCompGuestTag = 0;
 static EWRAM_DATA u16 sCompTrainerA = 0;
 static EWRAM_DATA u16 sCompTrainerB = 0;
 static EWRAM_DATA u8 sCompFlags = 0;
+static EWRAM_DATA u8 sCompAge = 0;
 static EWRAM_DATA u32 sCompSpeechA = 0;
 static EWRAM_DATA u32 sCompSpeechB = 0;
 
@@ -788,6 +789,7 @@ static void HandleCompetingStart(u8 slot, const struct StartMessage *msg)
         sCompTrainerA = msg->data[0] | (msg->data[1] << 8);
         sCompTrainerB = msg->data[2] | (msg->data[3] << 8);
         sCompFlags = msg->data[4];
+        sCompAge = msg->data[5];
         sCompParts |= 2;
     }
     if (sCompParts != 3)
@@ -798,8 +800,17 @@ static void HandleCompetingStart(u8 slot, const struct StartMessage *msg)
     // with the lower seed hosts. The other joins that fight at once.
     if (sCompGuestTag != sSendTag || sCompHostTag != sGuestTag || !sSendValid)
         return;
-    if (sCompSeed >= sSeed)
-        return;
+    // Whoever has been waiting longer keeps the fight: talking to a trainer
+    // that somebody else is already fighting, while they wait for a partner,
+    // joins that fight. Within the same moment the lower seed hosts.
+    {
+        u8 myAge = sStartWait >> 5;
+
+        if (sCompAge < myAge)
+            return;
+        if (sCompAge == myAge && sCompSeed >= sSeed)
+            return;
+    }
 
     // Undo the host's setup and become the guest of the other game's battle.
     UndoHostSetup();
@@ -1055,7 +1066,7 @@ static void SendStart(void)
     data[2] = sTrainerB & 0xFF;
     data[3] = sTrainerB >> 8;
     data[4] = sStartFlags;
-    data[5] = 0;
+    data[5] = sStartWait >> 5;     // how long this host has waited (about half-seconds)
     if (!(sStartSentParts & 2) && PushMessage(REMOTE_EVENT_BSTART, 1, 0, sSession, data))
         sStartSentParts |= 2;
 
