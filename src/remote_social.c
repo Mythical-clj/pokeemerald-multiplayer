@@ -82,6 +82,7 @@ struct MailInbox
     u8 number;
     u8 gotMask;
     u8 deliveredNumber;
+    u8 wrongNumber;
     u16 tag;
     u16 words[CHAT_WORDS];
 };
@@ -153,6 +154,7 @@ void RemoteSocial_Init(void)
         sInbox[i].number = 0;
         sInbox[i].gotMask = 0;
         sInbox[i].deliveredNumber = 0;
+        sInbox[i].wrongNumber = 0;
     }
 }
 
@@ -176,7 +178,7 @@ static bool8 Send(u8 sub, u8 a, u8 b, const u8 *data)
         bytes[6 + i] = data != NULL ? data[i] : 0;
     // The acknowledgements must not wait behind the data pieces: when the
     // queue is half full of pieces they would never get through.
-    if (sub == SUB_OK || sub == SUB_CANCEL)
+    if (sub == SUB_OK || sub == SUB_CANCEL || sub == SUB_MAILACK)
         return RemotePlayer_TryPushTxPriority(&event);
     return RemotePlayer_TryPushTx(&event);
 }
@@ -392,7 +394,20 @@ static void StoreMail(u8 slot, u8 number, u8 part, const u8 *data)
         inbox->gotMask = 0;
         // Mail for somebody else in the room is none of our business.
         if (inbox->tag != NameTag(gSaveBlock2Ptr->playerName))
+        {
+            if (inbox->wrongNumber != number)
+            {
+                u8 d[6] = {0};
+
+                inbox->wrongNumber = number;
+                d[0] = inbox->tag & 0xFF;
+                d[1] = inbox->tag >> 8;
+                d[2] = NameTag(gSaveBlock2Ptr->playerName) & 0xFF;
+                d[3] = NameTag(gSaveBlock2Ptr->playerName) >> 8;
+                RemoteSocial_SendDebug(0xF7, number, d);   // mail refused: not my name
+            }
             return;
+        }
         if (number != inbox->deliveredNumber)
         {
             if (!DeliverMail(slot, inbox->words))
@@ -544,6 +559,7 @@ void RemoteSocial_HandleRx(u8 slot, const struct RemoteEvent *event)
         {
             sMailResult = b == 0 ? 1 : 2;
             sMailRepeatsLeft = 0;
+            RemoteSocial_SendDebug(0xF6, a, data);   // my mail was acknowledged
         }
         break;
     case SUB_DROP:
@@ -1192,6 +1208,14 @@ void RemoteSocial_SendChat(void)
     sMailResult = 0;
     SendMailParts();
     sMailRepeatsLeft = MAIL_REPEATS;
+    {
+        u8 d[6] = {0};
+
+        d[0] = sMailTag & 0xFF;
+        d[1] = sMailTag >> 8;
+        d[2] = sMailTarget;
+        RemoteSocial_SendDebug(0xF5, sMailNumber, d);   // mail sent
+    }
 }
 
 // Waits for the other game to say the mail is in its mailbox.
