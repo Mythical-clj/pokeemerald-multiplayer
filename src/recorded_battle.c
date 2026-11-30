@@ -222,11 +222,25 @@ void RecordedBattle_LivePut(u8 battler, u16 pos, u8 byte)
 }
 
 // Does the stream hold what the controller is about to read?
+static bool8 sLiveStarved = FALSE;
+
 bool8 RecordedBattle_LiveHas(u8 battler, u8 need)
 {
     if (!sLive)
         return TRUE;
-    return sLiveReceived[battler] >= sBattlerRecordSizes[battler] + need;
+    if (sLiveReceived[battler] >= sBattlerRecordSizes[battler] + need)
+        return TRUE;
+    sLiveStarved = TRUE;    // the replay has caught up with the fight
+    return FALSE;
+}
+
+// TRUE if, since the last call, the replay stood waiting for the fighter.
+bool8 RecordedBattle_LiveTakeStarved(void)
+{
+    bool8 was = sLiveStarved;
+
+    sLiveStarved = FALSE;
+    return was;
 }
 
 // What this game has recorded of its own fight, for the spectators.

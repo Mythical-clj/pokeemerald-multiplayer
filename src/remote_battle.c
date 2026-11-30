@@ -1285,6 +1285,23 @@ static void HideBattleWait(void)
     BattlePutTextOnWindow(gText_EmptyString3, B_WIN_MSG);
 }
 
+// A spectator whose replay has caught up with the fight: say so, and clear
+// the message when the next choice arrives.
+void RemoteBattle_SpectatorWaiting(bool8 waiting)
+{
+    if (!waiting)
+    {
+        HideBattleWait();
+        return;
+    }
+    if (!sBattleWaitShown)
+    {
+        BattlePutTextOnWindow(sText_WaitingForPlayer, B_WIN_MSG);
+        sBattleWaitShown = TRUE;
+        sWaitMsgState = 1;
+    }
+}
+
 bool8 RemoteBattle_PopChoice(struct RemoteChoice *choice)
 {
     if (sInRead == sInNext)

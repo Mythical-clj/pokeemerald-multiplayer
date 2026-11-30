@@ -1371,6 +1371,8 @@ static void LaunchBattle(void)
     SetMainCallback2(CB2_InitBattle);
 }
 
+static EWRAM_DATA u16 sStarveFrames = 0;
+
 u8 RemoteSpectate_FrameHook(void)
 {
     u32 now = gMain.vblankCounter1;
@@ -1386,6 +1388,20 @@ u8 RemoteSpectate_FrameHook(void)
     // B leaves it for good.
     if (JOY_NEW(B_BUTTON))
         sQuit = TRUE;
+    // Caught up with the fight: wait for the next choice, say so after a
+    // moment, and carry on when it arrives.
+    if (RecordedBattle_LiveTakeStarved())
+    {
+        if (sStarveFrames < 0xFFFF)
+            sStarveFrames++;
+        if (sStarveFrames >= 30)
+            RemoteBattle_SpectatorWaiting(TRUE);
+    }
+    else
+    {
+        sStarveFrames = 0;
+        RemoteBattle_SpectatorWaiting(FALSE);
+    }
     return 0;
 }
 
