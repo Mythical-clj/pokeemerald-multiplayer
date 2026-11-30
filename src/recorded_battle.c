@@ -222,7 +222,7 @@ void RecordedBattle_LivePut(u8 battler, u16 pos, u8 byte)
 }
 
 // Does the stream hold what the controller is about to read?
-static bool8 sLiveStarved = FALSE;
+EWRAM_DATA static bool8 sLiveStarved = FALSE;
 
 bool8 RecordedBattle_LiveHas(u8 battler, u8 need)
 {
