@@ -61,6 +61,8 @@ struct RemoteSlot
     u16 lastSeqTag;     // 0x100 | seq of the last queued STEP/TURN (dedup)
     u8 qHead;
     u8 qTail;
+    u8 stallTail;       // where the queue's front was last frame
+    u8 stallFrames;     // how long it has not moved while events wait
     struct RemoteEvent queue[SLOT_QUEUE_LEN];
 };
 
@@ -770,6 +772,19 @@ static void ConsumeSlotEvents(u8 slotId)
 {
     struct RemoteSlot *slot = &sSlots[slotId];
 
+    // A front event that is never finished (a movement that cannot start)
+    // would hold every later event back for good: after two seconds the
+    // queue is dropped and the next SYNC puts the remote on the right tile.
+    if (slot->qTail == slot->qHead || slot->qTail != slot->stallTail)
+        slot->stallFrames = 0;
+    else if (++slot->stallFrames >= 120)
+    {
+        slot->qTail = slot->qHead;
+        slot->stallFrames = 0;
+        slot->forceResync = TRUE;
+    }
+    slot->stallTail = slot->qTail;
+
     while (slot->qTail != slot->qHead)
     {
         struct RemoteEvent *event = &slot->queue[slot->qTail];
@@ -964,9 +979,17 @@ static void QueueEvent(const struct RemoteEvent *event)
         slot->lastSeqTag = tag;
     }
 
+    // A backlog means the shown player is well behind (or stuck): the newest
+    // SYNC says where they really are, so it replaces everything older and
+    // puts the remote straight on that tile.
+    if (kind == REMOTE_EVENT_SYNC && QueueLength(slot) >= SLOT_QUEUE_LEN - 3)
+    {
+        slot->qTail = slot->qHead;
+        slot->forceResync = TRUE;
+    }
     next = (slot->qHead + 1) % SLOT_QUEUE_LEN;
     if (next == slot->qTail)
-        return;     // queue full; a SYNC will bring us back in line
+        return;     // queue full
     slot->queue[slot->qHead] = *event;
     slot->qHead = next;
 }
