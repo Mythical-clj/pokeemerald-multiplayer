@@ -281,6 +281,7 @@ static void BuildNpcChunk(u8 cursor, u8 *chunk)
         chunk[0] = gBattleEnvironment;
         chunk[1] = sNpcPlayerMons;
         chunk[2] = sNpcEnemyMons;
+        chunk[3] = gRemoteSplitTrainer ? 1 : 0;     // one trainer in both opponent places
     }
     else if (cursor < NPC_HEADER_CHUNKS)
     {
@@ -528,7 +529,19 @@ void RemoteSpectate_BroadcastTick(void)
         // starts a fight with the same trainer; b: its low byte.
         if (SpecSend(SUB_SPEC_INFO, 1 | (sNpcFight ? ((gTrainerBattleOpponent_A >> 8) << 1) : 0),
                      sNpcFight ? (gTrainerBattleOpponent_A & 0xFF) : 0, name))
+        {
             sLastInfoSent = now;
+            // the second trainer, when there are two different ones
+            {
+                u8 second[8] = {0};
+                u16 other = (sNpcFight && (gBattleTypeFlags & BATTLE_TYPE_TWO_OPPONENTS) && !gRemoteSplitTrainer
+                          && gTrainerBattleOpponent_B != gTrainerBattleOpponent_A) ? gTrainerBattleOpponent_B : 0;
+
+                second[0] = other & 0xFF;
+                second[1] = other >> 8;
+                SpecSend(SUB_SPEC_INFOB, 1, 0, second);
+            }
+        }
         return;
     }
     if (!watched)
@@ -773,6 +786,7 @@ static EWRAM_DATA bool8 sLaunched = FALSE;
 static EWRAM_DATA bool8 sInBattleWatch = FALSE;
 static EWRAM_DATA bool8 sQuit = FALSE;
 
+static EWRAM_DATA u16 sFightTrainerB[REMOTE_MAX_PLAYERS] = {0};  // the second trainer of that fight, if there is one
 static EWRAM_DATA u16 sFightTrainer[REMOTE_MAX_PLAYERS] = {0};   // NPC trainer each player is fighting (0 = none/unknown)
 
 // Is another player fighting this NPC trainer right now? If so, sets up the
@@ -786,7 +800,7 @@ bool8 RemoteSpectate_TrainerIsBusy(u16 trainerId)
         return FALSE;
     for (slot = 0; slot < REMOTE_MAX_PLAYERS; slot++)
     {
-        if (sFightTrainer[slot] != trainerId || !RemoteSpectate_IsFighting(slot))
+        if ((sFightTrainer[slot] != trainerId && sFightTrainerB[slot] != trainerId) || !RemoteSpectate_IsFighting(slot))
             continue;
         name = RemoteBattle_GetNameOfSlot(slot);
         if (name == NULL)
@@ -875,6 +889,11 @@ void RemoteSpectate_HandleRx(u8 slot, const struct RemoteEvent *event)
                 sPrevAck[slot][i] = got;
             }
         }
+        return;
+    }
+    if (sub == SUB_SPEC_INFOB)
+    {
+        sFightTrainerB[slot] = data[0] | (data[1] << 8);
         return;
     }
     if (sub == SUB_SPEC_INFO)
@@ -1167,6 +1186,7 @@ static void Redraw(void)
 
 static EWRAM_DATA bool8 sAckDue = FALSE;
 static EWRAM_DATA u8 sSavedName[PLAYER_NAME_LENGTH + 1] = {0};
+static EWRAM_DATA bool8 sOneOpponent = FALSE;
 static EWRAM_DATA u32 sSavedMoney = 0;   // watching a fight pays nothing
 static EWRAM_DATA u8 sSavedGender = 0;
 static EWRAM_DATA u8 sOppLook = 0;
@@ -1311,6 +1331,7 @@ static void LaunchNpcBattle(const u8 *buf)
     sOppLook = 0;
     sSide0Look = buf[5];
     sWatchEnv = buf[16];
+    sOneOpponent = buf[19] != 0;
     gRemoteVersus = FALSE;
     if (buf[4] & 16)
     {
@@ -1379,6 +1400,11 @@ static void LaunchNpcBattle(const u8 *buf)
     SetMainCallback2(CB2_InitBattle);
 }
 
+bool8 RemoteSpectate_OneOpponent(void)
+{
+    return sOneOpponent;
+}
+
 u8 RemoteSpectate_WatchEnv(void)
 {
     return sWatchEnv;
@@ -1396,6 +1422,7 @@ static void LaunchBattle(void)
 
     ClearIcons();
     FreeMonIconPalettes();
+    sOneOpponent = FALSE;
     if (buf[4] & 8)
     {
         LaunchNpcBattle(buf);

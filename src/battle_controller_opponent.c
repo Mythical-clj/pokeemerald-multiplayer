@@ -1,5 +1,6 @@
 #include "global.h"
 #include "remote_battle.h"
+#include "remote_spectate.h"
 #include "player_look.h"
 #include "battle.h"
 #include "battle_ai_script_commands.h"
@@ -1300,7 +1301,7 @@ static void OpponentHandleDrawTrainerPic(void)
         trainerPicId = gTrainers[gTrainerBattleOpponent_A].trainerPic;
     }
 
-    if (gRemoteSplitTrainer)
+    if (gRemoteSplitTrainer || RemoteSpectate_OneOpponent())
     {
         // One trainer plays both slots: show them once, in the middle.
         xPos = 176;
@@ -1343,7 +1344,7 @@ static void OpponentHandleDrawTrainerPic(void)
     gSprites[gBattlerSpriteIds[gActiveBattler]].oam.paletteNum = IndexOfSpritePaletteTag(gTrainerFrontPicPaletteTable[trainerPicId].tag);
     gSprites[gBattlerSpriteIds[gActiveBattler]].oam.affineParam = trainerPicId;
     gSprites[gBattlerSpriteIds[gActiveBattler]].callback = SpriteCB_TrainerSlideIn;
-    if (gRemoteSplitTrainer && (GetBattlerPosition(gActiveBattler) & BIT_FLANK) != 0)
+    if ((gRemoteSplitTrainer || RemoteSpectate_OneOpponent()) && (GetBattlerPosition(gActiveBattler) & BIT_FLANK) != 0)
         gSprites[gBattlerSpriteIds[gActiveBattler]].invisible = TRUE;
 
     gBattlerControllerFuncs[gActiveBattler] = CompleteOnBattlerSpriteCallbackDummy;

@@ -255,6 +255,8 @@ static EWRAM_DATA u16 sTrainerB = 0;
 static EWRAM_DATA u8 sStartFlags = 0;
 static EWRAM_DATA u32 sSpeechA = 0;          // the trainers' defeat speeches (ROM addresses)
 static EWRAM_DATA u32 sSpeechB = 0;
+static EWRAM_DATA u16 sMergeOwnTrainer = 0;   // my own trainer, when two single trainers are joined
+static EWRAM_DATA u32 sMergeOwnSpeech = 0;
 static EWRAM_DATA u8 sStartParts = 0;        // bit 0 / bit 1: which parts arrived
 static EWRAM_DATA u8 sStartSession = 0;
 static EWRAM_DATA u8 sStartSlot = 0;
@@ -805,11 +807,29 @@ static void HandleCompetingStart(u8 slot, const struct StartMessage *msg)
     // joins that fight. Within the same moment the lower seed hosts.
     {
         u8 myAge = sStartWait >> 5;
+        // Two different single trainers, one talked to by each player: the
+        // fight becomes one with both of them, the host's trainer first.
+        bool8 twoTrainers = (sCompFlags & FLAG_SPLIT) && (sStartFlags & FLAG_SPLIT)
+                         && gRemoteSplitTrainer && sCompTrainerA != sTrainerA;
+        bool8 keep = sCompAge < myAge || (sCompAge == myAge && sCompSeed < sSeed);
 
-        if (sCompAge < myAge)
+        if (keep)
+        {
+            if (twoTrainers)
+            {
+                sTrainerB = sCompTrainerA;
+                gTrainerBattleOpponent_B = sCompTrainerA;
+                gRemoteSplitTrainer = FALSE;
+                sStartFlags &= ~FLAG_SPLIT;
+                BattleSetup_SetDefeatSpeech((u8 *)BattleSetup_GetDefeatSpeech(FALSE), (u8 *)sCompSpeechA);
+            }
             return;
-        if (sCompAge == myAge && sCompSeed >= sSeed)
-            return;
+        }
+        if (twoTrainers)
+            sMergeOwnTrainer = sTrainerA;
+        else
+            sMergeOwnTrainer = 0;
+        sMergeOwnSpeech = (u32)BattleSetup_GetDefeatSpeech(FALSE);
     }
 
     // Undo the host's setup and become the guest of the other game's battle.
@@ -824,6 +844,13 @@ static void HandleCompetingStart(u8 slot, const struct StartMessage *msg)
     sHostTag = sCompHostTag;
     sGuestTag = sCompGuestTag;
     sStartFlags = sCompFlags;
+    if (sMergeOwnTrainer != 0)
+    {
+        // The other player's trainer is the first, mine is the second.
+        sTrainerB = sMergeOwnTrainer;
+        sSpeechB = sMergeOwnSpeech;
+        sStartFlags &= ~FLAG_SPLIT;
+    }
     sStartSession = sCompSession;
     sStartSlot = slot;
     sGuestPendingAge = 0;
