@@ -1,4 +1,5 @@
 #include "global.h"
+#include "money.h"
 #include "strings.h"
 #include "malloc.h"
 #include "bg.h"
@@ -1297,7 +1298,7 @@ static void CB2_SpectateDone(void)
     for (i = 0; i < PLAYER_NAME_LENGTH + 1; i++)
         gSaveBlock2Ptr->playerName[i] = sSavedName[i];
     gSaveBlock2Ptr->playerGender = sSavedGender;
-    gSaveBlock1Ptr->money = sSavedMoney;
+    SetMoney(&gSaveBlock1Ptr->money, sSavedMoney);
     gHitMarker &= ~HITMARKER_NO_ANIMATIONS;
     LoadPlayerParty();
     CalculatePlayerPartyCount();
@@ -1322,7 +1323,7 @@ static void LaunchNpcBattle(const u8 *buf)
     for (i = 0; i < PLAYER_NAME_LENGTH + 1; i++)
         sSavedName[i] = gSaveBlock2Ptr->playerName[i];
     sSavedGender = gSaveBlock2Ptr->playerGender;
-    sSavedMoney = gSaveBlock1Ptr->money;
+    sSavedMoney = GetMoney(&gSaveBlock1Ptr->money);
     for (i = 0; i < PLAYER_NAME_LENGTH + 1; i++)
         gSaveBlock2Ptr->playerName[i] = sTargetName[i];
     gSaveBlock2Ptr->playerGender = (buf[4] & 2) ? FEMALE : MALE;
@@ -1434,7 +1435,7 @@ static void LaunchBattle(void)
     for (i = 0; i < PLAYER_NAME_LENGTH + 1; i++)
         sSavedName[i] = gSaveBlock2Ptr->playerName[i];
     sSavedGender = gSaveBlock2Ptr->playerGender;
-    sSavedMoney = gSaveBlock1Ptr->money;
+    sSavedMoney = GetMoney(&gSaveBlock1Ptr->money);
     for (i = 0; i < PLAYER_NAME_LENGTH + 1; i++)
         gSaveBlock2Ptr->playerName[i] = sTargetName[i];
     gSaveBlock2Ptr->playerGender = (buf[4] & 2) ? FEMALE : MALE;

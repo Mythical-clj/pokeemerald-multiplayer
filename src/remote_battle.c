@@ -227,6 +227,8 @@ static EWRAM_DATA u8 sNextAwardId = 1;
 // State of the battle being set up or just fought.
 static EWRAM_DATA bool8 sRematch = FALSE;
 static EWRAM_DATA u8 sLockedSlot = REMOTE_MAX_PLAYERS;
+// The amount itself, never the stored form: every battle starts with a new
+// encryption key, and a copy made before it would no longer decode.
 static EWRAM_DATA u32 sMoneyBefore = 0;
 static EWRAM_DATA bool8 sWrapped = FALSE;
 static EWRAM_DATA MainCallback sRealCallback = NULL;
@@ -1699,7 +1701,7 @@ static void StartGuestBattle(void)
     gRemoteBattleActive = TRUE;
     gRemoteHumanBattle = TRUE;
     ResetChoiceRings();
-    sMoneyBefore = gSaveBlock1Ptr->money;
+    sMoneyBefore = GetMoney(&gSaveBlock1Ptr->money);
     if (!sYielded)
     {
         sRealCallback = NULL;
@@ -1991,7 +1993,7 @@ bool8 RemoteBattle_ShouldRematch(void)
         return FALSE;
 
     sRematch = TRUE;
-    sMoneyBefore = gSaveBlock1Ptr->money;
+    sMoneyBefore = GetMoney(&gSaveBlock1Ptr->money);
     sLockedSlot = slot;
     return TRUE;
 }
@@ -2028,15 +2030,15 @@ static void CB2_RemoteBattleDone(void)
         // A battle against a trainer already beaten pays nothing; a first
         // fight pays both players.
         // (the stored value is scrambled: it has to be compared as money)
-        if (gRemoteBattleActive && GetMoney(&gSaveBlock1Ptr->money) > GetMoney(&sMoneyBefore))
-            gSaveBlock1Ptr->money = sMoneyBefore;
+        if (gRemoteBattleActive && GetMoney(&gSaveBlock1Ptr->money) > sMoneyBefore)
+            SetMoney(&gSaveBlock1Ptr->money, sMoneyBefore);
         sRematch = FALSE;
     }
 
     // Whatever the prize was, nobody earns more than a trainer pays: a
     // jump past that is something gone wrong, so the money stays as it was.
     {
-        u32 before = GetMoney(&sMoneyBefore);
+        u32 before = sMoneyBefore;
         u32 after = GetMoney(&gSaveBlock1Ptr->money);
         u8 d[6];
 
@@ -2044,7 +2046,7 @@ static void CB2_RemoteBattleDone(void)
         d[3] = after; d[4] = after >> 8; d[5] = after >> 16;
         if (after > before + 60000 || after > 999999)
         {
-            gSaveBlock1Ptr->money = sMoneyBefore;
+            SetMoney(&gSaveBlock1Ptr->money, sMoneyBefore);
             RemoteSocial_SendDebug(0xF9, 1, d);     // money out of range: put back
         }
         else if (after != before)
@@ -2095,7 +2097,7 @@ bool8 RemoteBattle_PrepareTrainerBattle(void)
     sAwaitingAck = FALSE;
     sYielded = FALSE;
     sStartTimedOut = FALSE;
-    sMoneyBefore = gSaveBlock1Ptr->money;
+    sMoneyBefore = GetMoney(&gSaveBlock1Ptr->money);
 
     sAwaitingNear = FALSE;
     sNearGaveUp = FALSE;
@@ -2218,7 +2220,7 @@ static void CB2_VersusDone(void)
     // A friendly battle: nothing that happened in it stays.
     LoadPlayerParty();
     CalculatePlayerPartyCount();
-    gSaveBlock1Ptr->money = sMoneyBefore;
+    SetMoney(&gSaveBlock1Ptr->money, sMoneyBefore);
 
     gRemoteHumanBattle = FALSE;
     gRemoteVersus = FALSE;
@@ -2257,7 +2259,7 @@ bool8 RemoteBattle_BeginVersus(const struct VersusRequest *request)
     sPartnerName[NAME_BYTES] = EOS;
     sPartnerGender = RemotePlayer_GetGender(request->slot);
     sPartnerLook = RemotePlayer_GetLook(request->slot);
-    sMoneyBefore = gSaveBlock1Ptr->money;
+    sMoneyBefore = GetMoney(&gSaveBlock1Ptr->money);
 
     SavePlayerParty();
     for (i = 0; i < PARTY_SIZE; i++)
