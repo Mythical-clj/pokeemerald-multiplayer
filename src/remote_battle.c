@@ -2025,15 +2025,9 @@ static void CB2_RemoteBattleDone(void)
         }
     }
 
-    if (sRematch)
-    {
-        // A battle against a trainer already beaten pays nothing; a first
-        // fight pays both players.
-        // (the stored value is scrambled: it has to be compared as money)
-        if (gRemoteBattleActive && GetMoney(&gSaveBlock1Ptr->money) > sMoneyBefore)
-            SetMoney(&gSaveBlock1Ptr->money, sMoneyBefore);
-        sRematch = FALSE;
-    }
+    // A fight against trainers already beaten pays like any other: the prize
+    // is the game's own, for both players.
+    sRematch = FALSE;
 
     // Whatever the prize was, nobody earns more than a trainer pays: a
     // jump past that is something gone wrong, so the money stays as it was.

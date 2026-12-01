@@ -52,9 +52,9 @@
 #define INFO_PERIOD_FRAMES      60
 #define INFO_PERIOD_WATCHED     30
 #define JOIN_PERIOD_FRAMES      30
-#define JOIN_PERIOD_LOADING     10      // while the battle is still being set up
-#define NEED_PERIOD_FRAMES      10      // the watcher says which setup pieces it still lacks
-#define ACK_PERIOD_FRAMES       10      // and how far the replay has got (a loss is noticed in 20 frames)
+#define JOIN_PERIOD_LOADING     15      // while the battle is still being set up
+#define NEED_PERIOD_FRAMES      15      // the watcher says which setup pieces it still lacks
+#define ACK_PERIOD_FRAMES       15      // and how far the replay has got (a loss is noticed in 20 frames)
 #define NEED_FRESH_FRAMES       60
 #define WATCHED_FRAMES          150     // somebody asked within the last 2.5 s
 #define FIGHT_FRESH_FRAMES      180     // heard from a fighter within 3 s
