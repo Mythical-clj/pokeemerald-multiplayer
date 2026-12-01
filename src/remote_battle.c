@@ -2006,6 +2006,26 @@ static void CB2_RemoteBattleDone(void)
         sRematch = FALSE;
     }
 
+    // Whatever the prize was, nobody earns more than a trainer pays: a
+    // jump past that is something gone wrong, so the money stays as it was.
+    {
+        u32 before = GetMoney(&sMoneyBefore);
+        u32 after = GetMoney(&gSaveBlock1Ptr->money);
+        u8 d[6];
+
+        d[0] = before; d[1] = before >> 8; d[2] = before >> 16;
+        d[3] = after; d[4] = after >> 8; d[5] = after >> 16;
+        if (after > before + 60000 || after > 999999)
+        {
+            gSaveBlock1Ptr->money = sMoneyBefore;
+            RemoteSocial_SendDebug(0xF9, 1, d);     // money out of range: put back
+        }
+        else if (after != before)
+        {
+            RemoteSocial_SendDebug(0xF9, 0, d);     // money changed by the fight
+        }
+    }
+
     if (guest)
         BattleSetup_SetDefeatSpeech(NULL, NULL);
     gRemoteBattleActive = FALSE;
