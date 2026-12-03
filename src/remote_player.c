@@ -19,6 +19,8 @@
 
 // How often the local position is announced as an absolute SYNC.
 #define SYNC_PERIOD_FRAMES      60
+#define MAPCHANGE_SYNC_PERIOD   12      // right after a map change: say where we are often...
+#define MAPCHANGE_SYNC_FRAMES   240     // ...for 4 s, so a lost or early SYNC never leaves us invisible at a door
 // A SYNC further than this from the shown position repositions the remote
 // instead of waiting for it to walk there.
 #define DRIFT_TOLERANCE         3
@@ -95,6 +97,7 @@ static EWRAM_DATA u8 sLastAvatarState = 0;
 static EWRAM_DATA u8 sLastMapGroup = 0;
 static EWRAM_DATA u8 sLastMapNum = 0;
 static EWRAM_DATA u16 sFramesSinceSync = 0;
+static EWRAM_DATA u16 sFastSyncLeft = 0;
 
 #if REMOTE_PLAYER_LOOPBACK
 static EWRAM_DATA struct LoopbackEntry sLoopback[LOOPBACK_RING_LEN] = {0};
@@ -400,6 +403,7 @@ static void TrackPlayer(void)
         sLastPlayerDir = dir;
         sLastAvatarState = state;
         sFramesSinceSync = 0;
+        sFastSyncLeft = MAPCHANGE_SYNC_FRAMES;
         EmitEvent(REMOTE_EVENT_SYNC, player, dir, player->movementActionId);
         return;
     }
@@ -419,7 +423,9 @@ static void TrackPlayer(void)
     sLastPlayerDir = dir;
     sLastAvatarState = state;
 
-    if (++sFramesSinceSync >= SYNC_PERIOD_FRAMES)
+    if (sFastSyncLeft != 0)
+        sFastSyncLeft--;
+    if (++sFramesSinceSync >= (sFastSyncLeft != 0 ? MAPCHANGE_SYNC_PERIOD : SYNC_PERIOD_FRAMES))
     {
         sFramesSinceSync = 0;
         EmitEvent(REMOTE_EVENT_SYNC, player, dir, player->movementActionId);
