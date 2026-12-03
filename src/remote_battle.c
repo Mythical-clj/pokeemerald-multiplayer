@@ -765,6 +765,10 @@ static void UndoHostSetup(void)
 
 static u32 UnpackRomAddress(const u8 *b);
 
+static EWRAM_DATA u16 sKeepSince = 0;
+static EWRAM_DATA u8 sCompDiagSession = 0;
+static EWRAM_DATA u8 sCompDecisionLogged = 0;
+
 static void HandleCompetingStart(u8 slot, const struct StartMessage *msg)
 {
     if (msg->session == 0 || slot != sPartnerSlot)
@@ -803,7 +807,23 @@ static void HandleCompetingStart(u8 slot, const struct StartMessage *msg)
     // different ones): the teams must match what each side chose, and the one
     // with the lower seed hosts. The other joins that fight at once.
     if (sCompGuestTag != sSendTag || sCompHostTag != sGuestTag || !sSendValid)
+    {
+        // The two games disagree about somebody's team: nothing is decided and
+        // both fights go ahead alone. Say so, once per start.
+        if (sCompDiagSession != sCompSession)
+        {
+            u8 d[6] = {0};
+
+            sCompDiagSession = sCompSession;
+            d[0] = sSendTag;
+            d[1] = sGuestTag;
+            d[2] = sCompHostTag;
+            d[3] = sCompGuestTag;
+            d[4] = sSendValid;
+            RemoteSocial_SendDebug(0xF8, 2, d);     // competing start: team tags do not match
+        }
         return;
+    }
     // Whoever has been waiting longer keeps the fight: talking to a trainer
     // that somebody else is already fighting, while they wait for a partner,
     // joins that fight. Within the same moment the lower seed hosts.
@@ -814,6 +834,31 @@ static void HandleCompetingStart(u8 slot, const struct StartMessage *msg)
         bool8 twoTrainers = (sCompFlags & FLAG_SPLIT) && (sStartFlags & FLAG_SPLIT)
                          && gRemoteSplitTrainer && sCompTrainerA != sTrainerA;
         bool8 keep = sCompAge < myAge || (sCompAge == myAge && sCompSeed < sSeed);
+
+        // Both games can each find that the other waited less (the ages they
+        // hold are a moment old) and both keep: then neither ever joins. If
+        // that goes on for 1.5 s, only the seeds decide.
+        if (keep)
+        {
+            if (sKeepSince == 0)
+                sKeepSince = sFrame | 1;
+            else if ((u16)(sFrame - sKeepSince) > 90)
+                keep = sCompSeed < sSeed;
+        }
+        {
+            u8 d[6] = {0};
+
+            d[0] = myAge;
+            d[1] = sCompAge;
+            d[2] = keep;
+            d[3] = sSeed & 0xFF;
+            d[4] = sCompSeed & 0xFF;
+            if (sCompDecisionLogged != keep + 1)
+            {
+                sCompDecisionLogged = keep + 1;
+                RemoteSocial_SendDebug(0xF8, keep, d);  // competing start: 1 keep hosting, 0 join
+            }
+        }
 
         if (keep)
         {
@@ -2095,6 +2140,8 @@ bool8 RemoteBattle_PrepareTrainerBattle(void)
 
     sAwaitingNear = FALSE;
     sNearGaveUp = FALSE;
+    sKeepSince = 0;
+    sCompDecisionLogged = 0;
 
     if (!REMOTE_BATTLE_ENABLED || !FindPartner(&slot) || !TrainerFitsPartnerBattle())
         goto finish;
