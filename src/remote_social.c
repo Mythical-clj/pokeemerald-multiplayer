@@ -21,6 +21,7 @@
 #include "script.h"
 #include "strings.h"
 #include "trainer_card.h"
+#include "frontier_pass.h"
 #include "string_util.h"
 #include "task.h"
 #include "constants/characters.h"
@@ -136,22 +137,22 @@ static EWRAM_DATA bool8 sMixSending = FALSE;
 static EWRAM_DATA bool8 sHaveMix = FALSE;
 
 // ---- Viewing another player's trainer card ---------------------------------
-#define CARD_BYTES          96      // the part of struct TrainerCard that is sent
-#define CARD_CHUNKS         16      // 6 bytes each
+#define CARD_BYTES          100     // all of struct TrainerCard
+#define CARD_CHUNKS         17      // 6 bytes each (the last one is partly empty)
 #define CARD_SEND_CYCLES    2
 #define CARD_SEND_PERIOD    3       // frames between pieces
 #define CARD_RESEND_FRAMES  45
 #define CARD_TIMEOUT_FRAMES 480
 
-STATIC_ASSERT(sizeof(struct TrainerCard) >= CARD_BYTES, CardIsAtLeast96);
+STATIC_ASSERT(sizeof(struct TrainerCard) >= CARD_BYTES, CardIsAtLeast100);
 
-static EWRAM_DATA u8 sCardOut[CARD_BYTES] = {0};     // my card, as the other player asked for it
+static EWRAM_DATA u8 sCardOut[CARD_CHUNKS * 6] = {0};     // my card, as the other player asked for it
 static EWRAM_DATA u8 sCardSendSession = 0;
 static EWRAM_DATA u8 sCardSendCursor = 0;
 static EWRAM_DATA u16 sCardSendLeft = 0;
 static EWRAM_DATA u8 sCardSession = 0;               // my own request
 static EWRAM_DATA u8 sCardSessionCounter = 0;
-static EWRAM_DATA u8 sCardIn[CARD_BYTES] = {0};
+static EWRAM_DATA u8 sCardIn[CARD_CHUNKS * 6] = {0};
 static EWRAM_DATA u32 sCardGot = 0;                   // one bit per piece (bit 16: checksum)
 static EWRAM_DATA u16 sCardSum = 0;
 static EWRAM_DATA bool8 sCardDone = FALSE;
@@ -615,7 +616,8 @@ void RemoteSocial_HandleRx(u8 slot, const struct RemoteEvent *event)
             {
                 struct TrainerCard card;
 
-                TrainerCard_GenerateCardForLinkPlayer(&card);
+                TrainerCard_GenerateCardForRemote(&card);
+                memset(sCardOut, 0, sizeof(sCardOut));
                 memcpy(sCardOut, &card, CARD_BYTES);
                 sCardSendSession = b;
                 sCardSendCursor = 0;
@@ -1502,6 +1504,18 @@ void RemoteSocial_WaitCard(void)
     u8 taskId = CreateTask(Task_WaitCard, 80);
 
     gTasks[taskId].data[0] = 0;
+}
+
+// 1 if that player has a Battle Frontier Pass to show.
+void RemoteSocial_CardHasPass(void)
+{
+    gSpecialVar_Result = sCardView.filler[3] & 1;
+}
+
+void RemoteSocial_ShowPass(void)
+{
+    CleanupOverworldWindowsAndTilemaps();
+    ShowRemoteFrontierPass(&sCardView, CB2_ReturnToFieldContinueScriptPlayMapMusic);
 }
 
 void RemoteSocial_ShowCard(void)

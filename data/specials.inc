@@ -560,6 +560,8 @@ gSpecials::
 	def_special RemoteSocial_RequestCard
 	def_special RemoteSocial_WaitCard, waitstate=1
 	def_special RemoteSocial_ShowCard, waitstate=1
+	def_special RemoteSocial_CardHasPass
+	def_special RemoteSocial_ShowPass, waitstate=1
 	def_special RemoteSocial_StartMix
 	def_special RemoteSocial_WaitMix, waitstate=1
 	def_special RemoteSocial_FinishMix

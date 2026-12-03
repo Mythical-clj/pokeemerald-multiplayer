@@ -156,6 +156,8 @@ struct FrontierMapData
 };
 
 static EWRAM_DATA struct FrontierPassData *sPassData = NULL;
+static EWRAM_DATA bool8 sRemotePass = FALSE;                // showing another player's pass
+static EWRAM_DATA struct TrainerCard sRemoteCard = {0};
 static EWRAM_DATA struct FrontierPassGfx *sPassGfx = NULL;
 static EWRAM_DATA struct FrontierMapData *sMapData = NULL;
 static EWRAM_DATA struct FrontierPassSaved sSavedPassData = {0};
@@ -592,6 +594,15 @@ static void ResetGpuRegsAndBgs(void)
     CpuFill32(0, (void *)OAM, OAM_SIZE);
 }
 
+// Another player's Frontier Pass, from the card they sent.
+void ShowRemoteFrontierPass(const struct TrainerCard *card, void (*callback)(void))
+{
+    sRemoteCard = *card;
+    sRemotePass = TRUE;
+    AllocateFrontierPassData(callback);
+    SetMainCallback2(CB2_InitFrontierPass);
+}
+
 void ShowFrontierPass(void (*callback)(void))
 {
     AllocateFrontierPassData(callback);
@@ -600,6 +611,7 @@ void ShowFrontierPass(void (*callback)(void))
 
 static void LeaveFrontierPass(void)
 {
+    sRemotePass = FALSE;
     SetMainCallback2(sPassData->callback);
     FreeFrontierPassData();
 }
@@ -634,9 +646,20 @@ static u32 AllocateFrontierPassData(MainCallback callback)
         sPassData->cursorY = 48;
     }
 
+    sPassData->areaToShow = CURSOR_AREA_NOTHING;
+    if (sRemotePass)
+    {
+        u16 symbols = sRemoteCard.filler[4] | (sRemoteCard.filler[5] << 8);
+
+        sPassData->battlePoints = sRemoteCard.filler[6] | (sRemoteCard.filler[7] << 8);
+        sPassData->hasBattleRecord = FALSE;
+        sPassData->trainerStars = sRemoteCard.stars;
+        for (i = 0; i < NUM_FRONTIER_FACILITIES; i++)
+            sPassData->facilitySymbols[i] = (symbols >> (i * 2)) & 3;
+        return SUCCESS;
+    }
     sPassData->battlePoints = gSaveBlock2Ptr->frontier.battlePoints;
     sPassData->hasBattleRecord = CanCopyRecordedBattleSaveData();
-    sPassData->areaToShow = CURSOR_AREA_NOTHING;
     sPassData->trainerStars = CountPlayerTrainerStars();
     for (i = 0; i < NUM_FRONTIER_FACILITIES; i++)
     {
@@ -953,7 +976,10 @@ static void CB2_ShowFrontierPassFeature(void)
         PlayRecordedBattle(CB2_ReturnFromRecord);
         break;
     case CURSOR_AREA_CARD:
-        ShowPlayerTrainerCard(CB2_ReshowFrontierPass);
+        if (sRemotePass)
+            ShowRemoteTrainerCard(&sRemoteCard, CB2_ReshowFrontierPass);
+        else
+            ShowPlayerTrainerCard(CB2_ReshowFrontierPass);
         break;
     }
 }
@@ -1655,7 +1681,7 @@ static void InitFrontierMapSprites(void)
 
     // Create player indicator head sprite only if it's in vicinity of battle frontier.
     id = GetCurrentRegionMapSectionId();
-    if (id == MAPSEC_BATTLE_FRONTIER || id == MAPSEC_ARTISAN_CAVE)
+    if (!sRemotePass && (id == MAPSEC_BATTLE_FRONTIER || id == MAPSEC_ARTISAN_CAVE))
     {
         s8 mapNum = gSaveBlock1Ptr->location.mapNum;
 

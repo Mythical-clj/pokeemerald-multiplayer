@@ -28,8 +28,19 @@ RemoteSocial_EventScript_ViewCard::
 	goto_if_eq VAR_RESULT, 0, RemoteSocial_EventScript_CardFailed
 	special RemoteSocial_ShowCard
 	waitstate
+	special RemoteSocial_CardHasPass
+	goto_if_eq VAR_RESULT, 0, RemoteSocial_EventScript_Done
+	msgbox RemoteSocial_Text_ViewPass, MSGBOX_YESNO
+	goto_if_eq VAR_RESULT, 0, RemoteSocial_EventScript_Done
+	closemessage
+	special RemoteSocial_ShowPass
+	waitstate
 	goto RemoteSocial_EventScript_Done
 	end
+
+RemoteSocial_Text_ViewPass:
+	.string "View {STR_VAR_1}'s Battle\n"
+	.string "Frontier Pass too?$"
 
 RemoteSocial_EventScript_CardFailed::
 	msgbox RemoteSocial_Text_CardFailed, MSGBOX_DEFAULT

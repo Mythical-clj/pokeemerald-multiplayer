@@ -72,5 +72,6 @@ void ShowPlayerTrainerCard(void (*callback)(void));
 void ShowTrainerCardInLink(u8 cardId, void (*callback)(void));
 void ShowRemoteTrainerCard(const struct TrainerCard *card, void (*callback)(void));
 void TrainerCard_GenerateCardForLinkPlayer(struct TrainerCard *trainerCard);
+void TrainerCard_GenerateCardForRemote(struct TrainerCard *trainerCard);
 
 #endif // GUARD_TRAINER_CARD_H

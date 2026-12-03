@@ -48,6 +48,7 @@ struct TrainerCardData
     u8 bgPalLoadState;
     u8 flipDrawState;
     bool8 isLink;
+    bool8 isRemote;     // another player's card shown as if it were the player's own
     u8 timeColonBlinkTimer;
     bool8 timeColonInvisible;
     bool8 onBack;
@@ -776,6 +777,39 @@ static void TrainerCard_GenerateCardForPlayer(struct TrainerCard *trainerCard)
         trainerCard->unionRoomClass = gUnionRoomFacilityClasses[trainerCard->trainerId % NUM_UNION_ROOM_CLASSES];
 }
 
+// The full card, as the player sees their own, plus what is not on it but is
+// needed to show it as theirs: badges, look, Frontier Pass and symbols.
+void TrainerCard_GenerateCardForRemote(struct TrainerCard *trainerCard)
+{
+    u8 i;
+    u16 symbols = 0;
+    u16 bp = gSaveBlock2Ptr->frontier.battlePoints;
+
+    TrainerCard_GenerateCardForPlayer(trainerCard);
+    for (i = 0; i < NUM_BADGES; i++)
+    {
+        if (FlagGet(FLAG_BADGE01_GET + i))
+            trainerCard->filler[0] |= 1 << i;
+    }
+    trainerCard->filler[1] = CARD_BADGES_MARK;
+    trainerCard->filler[2] = PlayerLook_Pack();
+    trainerCard->filler[3] = FlagGet(FLAG_SYS_FRONTIER_PASS) ? 1 : 0;
+    for (i = 0; i < NUM_FRONTIER_FACILITIES; i++)
+    {
+        u16 n = 0;
+
+        if (FlagGet(FLAG_SYS_TOWER_SILVER + i * 2))
+            n++;
+        if (FlagGet(FLAG_SYS_TOWER_GOLD + i * 2))
+            n++;
+        symbols |= n << (i * 2);
+    }
+    trainerCard->filler[4] = symbols & 0xFF;
+    trainerCard->filler[5] = symbols >> 8;
+    trainerCard->filler[6] = bp & 0xFF;
+    trainerCard->filler[7] = bp >> 8;
+}
+
 void TrainerCard_GenerateCardForLinkPlayer(struct TrainerCard *trainerCard)
 {
     u8 i;
@@ -851,7 +885,7 @@ static void SetDataFromTrainerCard(void)
     if (sData->trainerCard.battleTowerWins || sData->trainerCard.battleTowerStraightWins)
         sData->hasBattleTowerWins++;
 
-    if (sData->isLink && sData->trainerCard.filler[1] == CARD_BADGES_MARK)
+    if (sData->isRemote)
     {
         // A card from another player carries that player's badges.
         for (i = 0; i < NUM_BADGES; i++)
@@ -1130,7 +1164,7 @@ static void PrintTimeOnCard(void)
     else
         AddTextPrinterParameterized3(WIN_CARD_TEXT, FONT_NORMAL, 16, 89, sTrainerCardTextColors, TEXT_SKIP_DRAW, gText_TrainerCardTime);
 
-    if (sData->isLink)
+    if (sData->isLink || sData->isRemote)
     {
         hours = sData->trainerCard.playTimeHours;
         minutes = sData->trainerCard.playTimeMinutes;
@@ -1842,8 +1876,9 @@ void ShowRemoteTrainerCard(const struct TrainerCard *card, void (*callback)(void
 {
     sData = AllocZeroed(sizeof(*sData));
     sData->callback2 = callback;
-    sData->isLink = TRUE;
-    sData->blendColor = RGB_BLACK;
+    sData->isLink = FALSE;
+    sData->isRemote = TRUE;
+    sData->blendColor = callback == CB2_ReshowFrontierPass ? RGB_WHITE : RGB_BLACK;
     sData->trainerCard = *card;
     sData->language = GAME_LANGUAGE;
     SetMainCallback2(CB2_InitTrainerCard);
@@ -1934,6 +1969,7 @@ static void CreateTrainerCardTrainerPic(void)
                     8,
                     WIN_TRAINER_PIC);
         if (!sData->isLink)
-            PlayerLook_ApplyToLoaded(PLTT_ID(8), sData->trainerCard.gender == FEMALE, PlayerLook_Pack());
+            PlayerLook_ApplyToLoaded(PLTT_ID(8), sData->trainerCard.gender == FEMALE,
+                                     sData->isRemote ? sData->trainerCard.filler[2] : PlayerLook_Pack());
     }
 }
