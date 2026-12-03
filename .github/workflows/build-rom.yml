@@ -52,8 +52,24 @@ jobs:
           mkdir -p repro && cd repro
           git clone --depth 1 https://github.com/bbsan2k/Flash1M_Repro_SRAM_Patcher sram
           git clone --depth 1 https://github.com/metroid-maniac/gba-auto-batteryless-patcher bl
-          (cd sram && git rev-parse HEAD && cmake . && cmake --build . --target Flash1M_Repro_SRAM_Patcher)
+          (cd sram && git rev-parse HEAD && cmake -DCMAKE_CXX_FLAGS="-include cstdint" . && cmake --build . --target Flash1M_Repro_SRAM_Patcher)
           (cd bl && git rev-parse HEAD && gcc -O1 -o patcher patcher.c)
+          python3 - ../pokeemerald.gba <<'PY'
+          import sys
+          d = open(sys.argv[1], 'rb').read()
+          blk = 0x10000
+          free = [i for i in range(0, len(d), blk) if d[i:i+blk] in (b'\xff'*blk, b'\x00'*blk)]
+          print('free 64 KiB blocks (offset): ', [hex(i) for i in free][:40], 'count', len(free))
+          # longest run
+          best = cur = 0; start = bs = 0
+          for i in range(0, len(d), blk):
+              if i in free:
+                  if cur == 0: start = i
+                  cur += 1
+                  if cur > best: best, bs = cur, start
+              else: cur = 0
+          print('longest free run: %d KiB at %#x' % (best*64, bs))
+          PY
           cp ../pokeemerald.gba emerald.gba
           ./sram/Flash1M_Repro_SRAM_Patcher emerald.gba | tee sram.log
           ls -l
