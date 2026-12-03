@@ -269,7 +269,9 @@ RemoteSocial_Text_MailFull:
 	.string "{STR_VAR_1}'s mailbox is full.$"
 
 RemoteSocial_Text_MailFailed:
-	.string "The mail could not be delivered.$"
+	.string "The mail is on its way and will\n"
+	.string "reach {STR_VAR_1} when they can\n"
+	.string "receive it.$"
 
 RemoteSocial_Text_WhatToDo:
 	.string "What would you like to do with\n"

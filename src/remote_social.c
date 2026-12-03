@@ -160,10 +160,25 @@ static EWRAM_DATA struct TrainerCard sCardView = {0};
 static EWRAM_DATA struct MailInbox sInbox[REMOTE_MAX_PLAYERS] = {{0}};
 static EWRAM_DATA u16 sChatOut[CHAT_WORDS] = {0};
 static EWRAM_DATA u8 sMailNumber = 0;
-static EWRAM_DATA u16 sMailRepeatsLeft = 0;
-static EWRAM_DATA u8 sMailTarget = 0;
-static EWRAM_DATA u16 sMailTag = 0;
-static EWRAM_DATA u8 sMailResult = 0;       // 0 waiting, 1 delivered, 2 mailbox full
+
+// Mail that has been written is never lost: it stays in the outbox and is
+// sent again until the other game says it is in their mailbox, however long
+// that takes and whatever either player is doing meanwhile.
+#define MAIL_OUT_MAX        4
+#define MAIL_PENDING        1
+#define MAIL_DELIVERED      2
+#define MAIL_REFUSED        3       // their mailbox is full
+#define MAIL_SLOW_FRAMES    150     // after the first stretch: one try every 2.5 s
+struct MailOut
+{
+    u16 words[CHAT_WORDS];
+    u16 tag;
+    u8 number;
+    u8 state;       // 0 free
+    u16 age;        // frames since it was written (stops at 0xFFFF)
+};
+static EWRAM_DATA struct MailOut sOutbox[MAIL_OUT_MAX] = {{{0}}};
+static EWRAM_DATA u8 sMailIdx = 0;          // the mail the player is waiting on
 
 void RemoteSocial_Init(void)
 {
@@ -173,7 +188,6 @@ void RemoteSocial_Init(void)
     sSessionCounter = Random() & 0xFF;
     sPhase = PHASE_NONE;
     sReplyRepeats = 0;
-    sMailRepeatsLeft = 0;
     sBattleReady = FALSE;
     for (i = 0; i < REMOTE_MAX_PLAYERS; i++)
     {
@@ -266,7 +280,7 @@ static u16 NameTag(const u8 *name)
     return tag;
 }
 
-static void SendMailParts(void)
+static void SendMailParts(const struct MailOut *out)
 {
     u8 part;
     u8 data[6];
@@ -280,16 +294,16 @@ static void SendMailParts(void)
         {
             for (i = 0; i < 3; i++)
             {
-                data[i * 2] = sChatOut[part * 3 + i] & 0xFF;
-                data[i * 2 + 1] = sChatOut[part * 3 + i] >> 8;
+                data[i * 2] = out->words[part * 3 + i] & 0xFF;
+                data[i * 2 + 1] = out->words[part * 3 + i] >> 8;
             }
         }
         else
         {
-            data[0] = sMailTag & 0xFF;
-            data[1] = sMailTag >> 8;
+            data[0] = out->tag & 0xFF;
+            data[1] = out->tag >> 8;
         }
-        Send(SUB_MAIL, sMailNumber, part, data);
+        Send(SUB_MAIL, out->number, part, data);
     }
 }
 
@@ -580,12 +594,18 @@ void RemoteSocial_HandleRx(u8 slot, const struct RemoteEvent *event)
         StoreMail(slot, a, b, data);
         break;
     case SUB_MAILACK:
-        if (sMailRepeatsLeft != 0 && a == sMailNumber && slot == sMailTarget
-         && (data[0] | (data[1] << 8)) == sMailTag)
         {
-            sMailResult = b == 0 ? 1 : 2;
-            sMailRepeatsLeft = 0;
-            RemoteSocial_SendDebug(0xF6, a, data);   // my mail was acknowledged
+            u8 k;
+
+            for (k = 0; k < MAIL_OUT_MAX; k++)
+            {
+                if (sOutbox[k].state == MAIL_PENDING && sOutbox[k].number == a
+                 && sOutbox[k].tag == (data[0] | (data[1] << 8)))
+                {
+                    sOutbox[k].state = b == 0 ? MAIL_DELIVERED : MAIL_REFUSED;
+                    RemoteSocial_SendDebug(0xF6, a, data);   // my mail was acknowledged
+                }
+            }
         }
         break;
     case SUB_CARDREQ:
@@ -782,10 +802,24 @@ void RemoteSocial_Tick(void)
         }
     }
 
-    if (sMailRepeatsLeft != 0 && sFrame % MAIL_REPEAT_FRAMES == 0)
     {
-        SendMailParts();
-        sMailRepeatsLeft--;
+        u8 k;
+
+        for (k = 0; k < MAIL_OUT_MAX; k++)
+        {
+            struct MailOut *out = &sOutbox[k];
+
+            if (out->state != MAIL_PENDING)
+                continue;
+            if (out->age != 0xFFFF)
+                out->age++;
+            // The mail being waited on goes out often at first; the rest (and
+            // anything not answered for a long while) keeps trying slowly.
+            if (k == sMailIdx && out->age < MAIL_REPEATS * MAIL_REPEAT_FRAMES
+                ? out->age % MAIL_REPEAT_FRAMES == 0
+                : (out->age + k * 37) % MAIL_SLOW_FRAMES == 0)
+                SendMailParts(out);
+        }
     }
 
     if (sReplyRepeats != 0 && sFrame % REPLY_REPEAT_FRAMES == 0)
@@ -1308,50 +1342,76 @@ void RemoteSocial_SendChat(void)
     gSpecialVar_Result = any && name != NULL;
     if (!gSpecialVar_Result)
         return;
-    // After a restart the numbers begin again: start somewhere else each time
-    // so a mail is never taken for one that was already delivered.
-    if (sMailNumber == 0)
-        sMailNumber = (u8)(sFrame ^ (sFrame >> 8));
-    sMailNumber++;
-    if (sMailNumber == 0)
-        sMailNumber = 1;
-    sMailTarget = sPeer;
-    sMailTag = NameTag(name);
-    sMailResult = 0;
-    SendMailParts();
-    sMailRepeatsLeft = MAIL_REPEATS;
     {
+        struct MailOut *out;
+        u8 k;
+        u8 pick = 0;
+        u16 oldest = 0;
+        bool8 found = FALSE;
         u8 d[6] = {0};
 
-        d[0] = sMailTag & 0xFF;
-        d[1] = sMailTag >> 8;
-        d[2] = sMailTarget;
-        RemoteSocial_SendDebug(0xF5, sMailNumber, d);   // mail sent
+        // After a restart the numbers begin again: start somewhere else each
+        // time so a mail is never taken for one that was already delivered.
+        if (sMailNumber == 0)
+            sMailNumber = (u8)(sFrame ^ (sFrame >> 8));
+        sMailNumber++;
+        if (sMailNumber == 0)
+            sMailNumber = 1;
+        // A free place, or one whose mail is done; only if all four are still
+        // on their way does the one waiting longest make room.
+        for (k = 0; k < MAIL_OUT_MAX && !found; k++)
+        {
+            if (sOutbox[k].state != MAIL_PENDING)
+            {
+                pick = k;
+                found = TRUE;
+            }
+        }
+        if (!found)
+        {
+            for (k = 0; k < MAIL_OUT_MAX; k++)
+            {
+                if (sOutbox[k].age >= oldest)
+                {
+                    oldest = sOutbox[k].age;
+                    pick = k;
+                }
+            }
+        }
+        out = &sOutbox[pick];
+        for (k = 0; k < CHAT_WORDS; k++)
+            out->words[k] = sChatOut[k];
+        out->tag = NameTag(name);
+        out->number = sMailNumber;
+        out->age = 0;
+        out->state = MAIL_PENDING;
+        sMailIdx = pick;
+        SendMailParts(out);
+
+        d[0] = out->tag & 0xFF;
+        d[1] = out->tag >> 8;
+        d[2] = sPeer;
+        RemoteSocial_SendDebug(0xF5, out->number, d);   // mail sent
     }
 }
 
 // Waits for the other game to say the mail is in its mailbox.
 static void Task_WaitMail(u8 taskId)
 {
-    if (JOY_NEW(B_BUTTON))
-    {
-        sMailRepeatsLeft = 0;
-        gSpecialVar_Result = 0;
-        ScriptContext_Enable();
-        DestroyTask(taskId);
-    }
-    else if (sMailResult != 0)
-    {
-        gSpecialVar_Result = sMailResult;
-        ScriptContext_Enable();
-        DestroyTask(taskId);
-    }
-    else if (sMailRepeatsLeft == 0)
-    {
-        gSpecialVar_Result = 0;
-        ScriptContext_Enable();
-        DestroyTask(taskId);
-    }
+    struct MailOut *out = &sOutbox[sMailIdx];
+
+    // 1 delivered, 2 their mailbox is full, 3 not confirmed yet: it keeps
+    // being sent in the background and will reach them.
+    if (out->state == MAIL_DELIVERED)
+        gSpecialVar_Result = 1;
+    else if (out->state == MAIL_REFUSED)
+        gSpecialVar_Result = 2;
+    else if (JOY_NEW(B_BUTTON) || out->age >= MAIL_REPEATS * MAIL_REPEAT_FRAMES)
+        gSpecialVar_Result = 3;
+    else
+        return;
+    ScriptContext_Enable();
+    DestroyTask(taskId);
 }
 
 void RemoteSocial_WaitMail(void)
