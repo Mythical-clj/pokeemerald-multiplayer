@@ -58,7 +58,7 @@ static void CB2_RemoteBattleDone(void);
 #define CHUNK_BURST_CYCLES      3       // how many cycles are sent that fast
 #define STAGE_IDLE_FRAMES       180     // an unfinished team nobody is still sending is dropped
 #define REFRESH_PERIOD_FRAMES   30      // how often the local team is read again
-#define PARTNER_MAX_DISTANCE    5       // tiles (Manhattan) between the players
+#define PARTNER_MAX_DISTANCE    12      // tiles (Manhattan) between the players: anyone on screen (a remote sprite only exists in view)
 
 #define AWARD_MAX               6
 #define AWARD_SENDS             10
