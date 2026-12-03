@@ -53,7 +53,11 @@ jobs:
           git clone --depth 1 https://github.com/bbsan2k/Flash1M_Repro_SRAM_Patcher sram
           git clone --depth 1 https://github.com/metroid-maniac/gba-auto-batteryless-patcher bl
           (cd sram && git rev-parse HEAD && cmake -DCMAKE_CXX_FLAGS="-include cstdint" . && cmake --build . --target Flash1M_Repro_SRAM_Patcher)
-          (cd bl && git rev-parse HEAD && gcc -O1 -o patcher patcher.c)
+          (cd bl && git rev-parse HEAD \
+            && arm-none-eabi-gcc -mcpu=arm7tdmi -nostartfiles -nodefaultlibs -mthumb -fPIE -Os -fno-toplevel-reorder payload.c -T payload.ld -o payload.elf \
+            && arm-none-eabi-objcopy -O binary payload.elf payload.bin \
+            && xxd -i payload.bin > payload_bin.c \
+            && gcc -O1 -o patcher patcher.c payload_bin.c)
           python3 - ../pokeemerald.gba <<'PY'
           import sys
           d = open(sys.argv[1], 'rb').read()
