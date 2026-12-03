@@ -123,6 +123,13 @@ u16 RtcGetErrorStatus(void)
     return sErrorStatus;
 }
 
+// FALSE when the cartridge has no clock chip at all (repro carts), as opposed
+// to a real chip whose battery has failed.
+bool8 RtcChipIsPresent(void)
+{
+    return (sProbeResult & 0xF) == 1;
+}
+
 void RtcGetInfo(struct SiiRtcInfo *rtc)
 {
     if (sErrorStatus & RTC_ERR_FLAG_MASK)
