@@ -7,6 +7,7 @@
 static u16 sErrorStatus;
 static struct SiiRtcInfo sRtc;
 static u8 sProbeResult;
+static bool8 sNoChip;
 static u16 sSavedIme;
 
 // iwram common
@@ -105,7 +106,9 @@ void RtcInit(void)
 
     if ((sProbeResult & 0xF) != 1)
     {
-        sErrorStatus = RTC_INIT_ERROR;
+        // No clock chip: use the software clock above, with no error.
+        sNoChip = TRUE;
+        sErrorStatus = 0;
         return;
     }
 
@@ -152,8 +155,64 @@ void RtcGetStatus(struct SiiRtcInfo *rtc)
     RtcRestoreInterrupts();
 }
 
+static u8 SoftToBcd(u32 value)
+{
+    return ((value / 10) << 4) | (value % 10);
+}
+
+// A cartridge without a clock chip (a repro cart) has no real time. Make one
+// from the play time stored in the save: it only runs while the game is being
+// played, but it is saved together with everything that depends on it (berries,
+// tides, daily events), so it never goes backwards and they stay consistent.
+// Day 1 is 2000 Jan 1 (a Saturday).
+static void SoftRtcGet(struct SiiRtcInfo *rtc)
+{
+    u32 seconds = gSaveBlock2Ptr->playTimeHours * 3600 + gSaveBlock2Ptr->playTimeMinutes * 60 + gSaveBlock2Ptr->playTimeSeconds;
+    u32 days = seconds / (HOURS_PER_DAY * 3600);
+    u32 left = seconds % (HOURS_PER_DAY * 3600);
+    u32 day = days;
+    u32 year = 0;
+    u32 month = 0;
+    u32 length;
+
+    for (;;)
+    {
+        length = 365 + IsLeapYear(year);
+        if (day < length)
+            break;
+        day -= length;
+        year++;
+    }
+    for (;;)
+    {
+        length = sNumDaysInMonths[month];
+        if (month == MONTH_FEB - 1)
+            length += IsLeapYear(year);
+        if (day < length)
+            break;
+        day -= length;
+        month++;
+    }
+
+    rtc->year = SoftToBcd(year);
+    rtc->month = SoftToBcd(month + 1);
+    rtc->day = SoftToBcd(day + 1);
+    rtc->dayOfWeek = (6 + days) % 7;
+    rtc->hour = SoftToBcd(left / 3600);
+    rtc->minute = SoftToBcd((left % 3600) / 60);
+    rtc->second = SoftToBcd(left % 60);
+    rtc->status = SIIRTCINFO_24HOUR;
+    rtc->alarmHour = 0;
+    rtc->alarmMinute = 0;
+}
+
 void RtcGetRawInfo(struct SiiRtcInfo *rtc)
 {
+    if (sNoChip)
+    {
+        SoftRtcGet(rtc);
+        return;
+    }
     RtcGetStatus(rtc);
     RtcGetDateTime(rtc);
 }
