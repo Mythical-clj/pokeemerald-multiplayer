@@ -575,7 +575,10 @@ static void HandlePartyChunk(u8 slot, const struct PartyChunk *chunk)
     if (chunk->idx >= CHUNK_COUNT || chunk->tag == 0)
         return;
     // Never touch a team that is in use, or one that is already complete.
-    if (gMain.inBattle || gRemoteBattleActive)
+    // While this game waits for the other player to answer its start, the
+    // other player's (changed) team may still be arriving: the fight is built
+    // from a copy, so taking the new one in is safe (TickHostStart refreshes).
+    if (gMain.inBattle || (gRemoteBattleActive && !sAwaitingAck))
         return;
     if (peer->ready && chunk->tag == peer->readyTag)
         return;
@@ -1676,6 +1679,33 @@ static void TickHostStart(void)
     {
         sAwaitingAck = FALSE;
         return;
+    }
+    // The other player's team changed after this start was built (they just
+    // finished a fight, say): rebuild the partner half of the party from the
+    // new copy and send the start again under a new session, so the tags both
+    // games compare are the real ones.
+    if (!gMain.inBattle && sPartnerSlot < REMOTE_MAX_PLAYERS && sPeers[sPartnerSlot].ready
+     && sPeers[sPartnerSlot].readyTag != sGuestTag && sStartWait > 20)
+    {
+        struct PeerTeam *peer = &sPeers[sPartnerSlot];
+        u8 i;
+
+        for (i = 0; i < TEAM_SIZE; i++)
+        {
+            gPlayerParty[TEAM_SIZE + i] = peer->mons[i];
+            sExpBefore[i] = GetMonData(&peer->mons[i], MON_DATA_EXP);
+        }
+        CalculatePlayerPartyCount();
+        for (i = 0; i < NAME_BYTES; i++)
+            sPartnerName[i] = peer->name[i];
+        sGuestTag = peer->readyTag;
+        sSessionCounter++;
+        if (sSessionCounter == 0)
+            sSessionCounter = 1;
+        sSession = sSessionCounter;
+        sStartSentParts = 0;
+        sCompParts = 0;
+        sKeepSince = 0;
     }
     if (sStartWait % START_RESEND_FRAMES == 0)
         sStartSentParts = 0;
