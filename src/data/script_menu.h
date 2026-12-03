@@ -786,6 +786,7 @@ static const u8 sText_RemoteBattle[] = _("Battle");
 static const u8 sText_RemoteMail[] = _("Send mail");
 static const u8 sText_RemoteTrade[] = _("Trade");
 static const u8 sText_RemoteMix[] = _("Mix records");
+static const u8 sText_RemoteView[] = _("View card");
 static const u8 sText_RemoteCancel[] = _("Cancel");
 
 static const struct MenuAction MultichoiceList_RemoteSocial[] =
@@ -794,6 +795,7 @@ static const struct MenuAction MultichoiceList_RemoteSocial[] =
     {sText_RemoteTrade},
     {sText_RemoteBattle},
     {sText_RemoteMix},
+    {sText_RemoteView},
     {sText_RemoteCancel},
 };
 

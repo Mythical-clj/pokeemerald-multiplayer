@@ -93,6 +93,8 @@ struct TrainerCardData
 };
 
 // EWRAM
+#define CARD_BADGES_MARK 0xB7   // filler[1]: filler[0] holds the sender's badges
+
 EWRAM_DATA struct TrainerCard gTrainerCards[4] = {0};
 EWRAM_DATA static struct TrainerCardData *sData = NULL;
 
@@ -776,9 +778,18 @@ static void TrainerCard_GenerateCardForPlayer(struct TrainerCard *trainerCard)
 
 void TrainerCard_GenerateCardForLinkPlayer(struct TrainerCard *trainerCard)
 {
+    u8 i;
+
     memset(trainerCard, 0, 0x60);
     trainerCard->version = GAME_VERSION;
     SetPlayerCardData(trainerCard, CARD_TYPE_EMERALD);
+    // The badges travel with the card (the filler bytes are otherwise unused).
+    for (i = 0; i < NUM_BADGES; i++)
+    {
+        if (FlagGet(FLAG_BADGE01_GET + i))
+            trainerCard->filler[0] |= 1 << i;
+    }
+    trainerCard->filler[1] = CARD_BADGES_MARK;
     trainerCard->linkHasAllFrontierSymbols = HasAllFrontierSymbols();
     *((u16 *)&trainerCard->linkPoints.frontier) = gSaveBlock2Ptr->frontier.cardBattlePoints;
     if (trainerCard->linkHasAllFrontierSymbols)
@@ -839,6 +850,17 @@ static void SetDataFromTrainerCard(void)
         sData->hasTrades++;
     if (sData->trainerCard.battleTowerWins || sData->trainerCard.battleTowerStraightWins)
         sData->hasBattleTowerWins++;
+
+    if (sData->isLink && sData->trainerCard.filler[1] == CARD_BADGES_MARK)
+    {
+        // A card from another player carries that player's badges.
+        for (i = 0; i < NUM_BADGES; i++)
+        {
+            if (sData->trainerCard.filler[0] & (1 << i))
+                sData->badgeCount[i]++;
+        }
+        return;
+    }
 
     for (i = 0, badgeFlag = FLAG_BADGE01_GET; badgeFlag < FLAG_BADGE01_GET + NUM_BADGES; badgeFlag++, i++)
     {
@@ -1812,6 +1834,18 @@ void ShowPlayerTrainerCard(void (*callback)(void))
 
     sData->language = GAME_LANGUAGE;
     TrainerCard_GenerateCardForPlayer(&sData->trainerCard);
+    SetMainCallback2(CB2_InitTrainerCard);
+}
+
+// Shows a card that came from another player over the remote link.
+void ShowRemoteTrainerCard(const struct TrainerCard *card, void (*callback)(void))
+{
+    sData = AllocZeroed(sizeof(*sData));
+    sData->callback2 = callback;
+    sData->isLink = TRUE;
+    sData->blendColor = RGB_BLACK;
+    sData->trainerCard = *card;
+    sData->language = GAME_LANGUAGE;
     SetMainCallback2(CB2_InitTrainerCard);
 }
 

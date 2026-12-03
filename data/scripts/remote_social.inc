@@ -15,8 +15,34 @@ RemoteSocial_EventScript_Interact::
 	case 1, RemoteSocial_EventScript_AskTrade
 	case 2, RemoteSocial_EventScript_AskBattle
 	case 3, RemoteSocial_EventScript_AskMix
+	case 4, RemoteSocial_EventScript_ViewCard
 	goto RemoteSocial_EventScript_Done
 	end
+
+RemoteSocial_EventScript_ViewCard::
+	special RemoteSocial_RequestCard
+	message RemoteSocial_Text_GettingCard
+	waitmessage
+	special RemoteSocial_WaitCard
+	closemessage
+	goto_if_eq VAR_RESULT, 0, RemoteSocial_EventScript_CardFailed
+	special RemoteSocial_ShowCard
+	waitstate
+	goto RemoteSocial_EventScript_Done
+	end
+
+RemoteSocial_EventScript_CardFailed::
+	msgbox RemoteSocial_Text_CardFailed, MSGBOX_DEFAULT
+	goto RemoteSocial_EventScript_Done
+	end
+
+RemoteSocial_Text_GettingCard:
+	.string "Getting {STR_VAR_1}'s Trainer Card…\n"
+	.string "Press B to give up.$"
+
+RemoteSocial_Text_CardFailed:
+	.string "Couldn't get {STR_VAR_1}'s\n"
+	.string "Trainer Card.$"
 
 RemoteSocial_EventScript_Done::
 	closemessage

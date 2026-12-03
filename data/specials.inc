@@ -557,6 +557,9 @@ gSpecials::
 	def_special RemoteSocial_WaitMail, waitstate=1
 	def_special RemoteSocial_MailChoice, waitstate=1
 	def_special RemoteSocial_ReadNewMail, waitstate=1
+	def_special RemoteSocial_RequestCard
+	def_special RemoteSocial_WaitCard, waitstate=1
+	def_special RemoteSocial_ShowCard, waitstate=1
 	def_special RemoteSocial_StartMix
 	def_special RemoteSocial_WaitMix, waitstate=1
 	def_special RemoteSocial_FinishMix

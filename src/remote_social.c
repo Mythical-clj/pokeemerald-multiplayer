@@ -20,6 +20,7 @@
 #include "remote_spectate.h"
 #include "script.h"
 #include "strings.h"
+#include "trainer_card.h"
 #include "string_util.h"
 #include "task.h"
 #include "constants/characters.h"
@@ -38,6 +39,8 @@
 #define SUB_OK          6   // b = session: "I accept the trade" / "I have your records"
 #define SUB_MAILACK     9   // a = mail number, b = 0 delivered / 1 mailbox full, data[0-1] = recipient tag
 #define SUB_DEBUG       11  // a = turn, b = action number, data = what a fight roll looked like (logged by the client)
+#define SUB_CARDREQ     12  // b = session, data[5] = tag of the player asked: "send me your trainer card"
+#define SUB_CARDDATA    13  // a = index (0-15: 6 bytes of the card, 16: checksum), b = session
 #define SUB_DROP        10  // the sender landed from Fly
 #define SUB_MIXCHUNK    7   // a = index, b = session, data = 8 bytes (the map bytes too) of the record (index = chunk count: checksum)
 
@@ -131,6 +134,28 @@ static EWRAM_DATA u8 sMixCursor = 0;
 static EWRAM_DATA u16 sMixPieces = 0;       // pieces that are not empty
 static EWRAM_DATA bool8 sMixSending = FALSE;
 static EWRAM_DATA bool8 sHaveMix = FALSE;
+
+// ---- Viewing another player's trainer card ---------------------------------
+#define CARD_BYTES          96      // the part of struct TrainerCard that is sent
+#define CARD_CHUNKS         16      // 6 bytes each
+#define CARD_SEND_CYCLES    2
+#define CARD_SEND_PERIOD    3       // frames between pieces
+#define CARD_RESEND_FRAMES  45
+#define CARD_TIMEOUT_FRAMES 480
+
+STATIC_ASSERT(sizeof(struct TrainerCard) >= CARD_BYTES, CardIsAtLeast96);
+
+static EWRAM_DATA u8 sCardOut[CARD_BYTES] = {0};     // my card, as the other player asked for it
+static EWRAM_DATA u8 sCardSendSession = 0;
+static EWRAM_DATA u8 sCardSendCursor = 0;
+static EWRAM_DATA u16 sCardSendLeft = 0;
+static EWRAM_DATA u8 sCardSession = 0;               // my own request
+static EWRAM_DATA u8 sCardSessionCounter = 0;
+static EWRAM_DATA u8 sCardIn[CARD_BYTES] = {0};
+static EWRAM_DATA u32 sCardGot = 0;                   // one bit per piece (bit 16: checksum)
+static EWRAM_DATA u16 sCardSum = 0;
+static EWRAM_DATA bool8 sCardDone = FALSE;
+static EWRAM_DATA struct TrainerCard sCardView = {0};
 
 static EWRAM_DATA struct MailInbox sInbox[REMOTE_MAX_PLAYERS] = {{0}};
 static EWRAM_DATA u16 sChatOut[CHAT_WORDS] = {0};
@@ -563,6 +588,57 @@ void RemoteSocial_HandleRx(u8 slot, const struct RemoteEvent *event)
             RemoteSocial_SendDebug(0xF6, a, data);   // my mail was acknowledged
         }
         break;
+    case SUB_CARDREQ:
+        if (data[5] == (NameTag(gSaveBlock2Ptr->playerName) & 0xFF) && b != 0)
+        {
+            if (b != sCardSendSession)
+            {
+                struct TrainerCard card;
+
+                TrainerCard_GenerateCardForLinkPlayer(&card);
+                memcpy(sCardOut, &card, CARD_BYTES);
+                sCardSendSession = b;
+                sCardSendCursor = 0;
+                sCardSendLeft = (CARD_CHUNKS + 1) * CARD_SEND_CYCLES;
+            }
+            else if (sCardSendLeft == 0)
+            {
+                // The asker did not get it all: once more.
+                sCardSendCursor = 0;
+                sCardSendLeft = (CARD_CHUNKS + 1) * CARD_SEND_CYCLES;
+            }
+        }
+        break;
+    case SUB_CARDDATA:
+        if (sCardSession != 0 && b == sCardSession && slot == sPeer && !sCardDone)
+        {
+            if (a < CARD_CHUNKS)
+            {
+                u8 i;
+
+                for (i = 0; i < 6; i++)
+                    sCardIn[a * 6 + i] = data[i];
+                sCardGot |= 1u << a;
+            }
+            else if (a == CARD_CHUNKS)
+            {
+                sCardSum = data[0] | (data[1] << 8);
+                sCardGot |= 1u << CARD_CHUNKS;
+            }
+            if (sCardGot == (1u << (CARD_CHUNKS + 1)) - 1)
+            {
+                u16 sum = 0;
+                u8 i;
+
+                for (i = 0; i < CARD_BYTES; i++)
+                    sum += sCardIn[i];
+                if (sum == sCardSum)
+                    sCardDone = TRUE;
+                else
+                    sCardGot = 0;       // damaged: start over
+            }
+        }
+        break;
     case SUB_DROP:
         RemotePlayer_StartDrop(slot);
         break;
@@ -676,6 +752,34 @@ void RemoteSocial_Tick(void)
         gSpecialVar_0x8004 = sNotifyMail;
         sNotifyMail = 0;
         ScriptContext_SetupScript(RemoteSocial_EventScript_MailArrived);
+    }
+
+    if (sCardSendLeft != 0 && sFrame % CARD_SEND_PERIOD == 0)
+    {
+        u8 data[6] = {0};
+        u8 i;
+        bool8 sent;
+
+        if (sCardSendCursor < CARD_CHUNKS)
+        {
+            for (i = 0; i < 6; i++)
+                data[i] = sCardOut[sCardSendCursor * 6 + i];
+        }
+        else
+        {
+            u16 sum = 0;
+
+            for (i = 0; i < CARD_BYTES; i++)
+                sum += sCardOut[i];
+            data[0] = sum & 0xFF;
+            data[1] = sum >> 8;
+        }
+        sent = Send(SUB_CARDDATA, sCardSendCursor, sCardSendSession, data);
+        if (sent)
+        {
+            sCardSendCursor = (sCardSendCursor + 1) % (CARD_CHUNKS + 1);
+            sCardSendLeft--;
+        }
     }
 
     if (sMailRepeatsLeft != 0 && sFrame % MAIL_REPEAT_FRAMES == 0)
@@ -1285,4 +1389,66 @@ void RemoteSocial_ReadNewMail(void)
         ReadMail(&gSaveBlock1Ptr->mail[i], CB2_ReturnToFieldContinueScriptPlayMapMusic, TRUE);
     else
         ScriptContext_Enable();
+}
+
+// ---- View the other player's trainer card -----------------------------------
+
+static void SendCardRequest(void)
+{
+    u8 data[6] = {0};
+    const u8 *name = sPeerName[0] != EOS ? sPeerName : RemoteBattle_GetNameOfSlot(sPeer);
+
+    data[5] = name != NULL ? (NameTag(name) & 0xFF) : 0;
+    Send(SUB_CARDREQ, 0, sCardSession, data);
+}
+
+void RemoteSocial_RequestCard(void)
+{
+    sCardSessionCounter++;
+    if (sCardSessionCounter == 0)
+        sCardSessionCounter = 1;
+    sCardSession = sCardSessionCounter;
+    sCardGot = 0;
+    sCardSum = 0;
+    sCardDone = FALSE;
+    SendCardRequest();
+}
+
+static void Task_WaitCard(u8 taskId)
+{
+    u16 *t = (u16 *)&gTasks[taskId].data[0];
+
+    if (sCardDone)
+    {
+        gSpecialVar_Result = 1;
+    }
+    else if (JOY_NEW(B_BUTTON) || ++t[0] > CARD_TIMEOUT_FRAMES)
+    {
+        sCardSession = 0;
+        gSpecialVar_Result = 0;
+    }
+    else
+    {
+        if (t[0] % CARD_RESEND_FRAMES == 0)
+            SendCardRequest();
+        return;
+    }
+    ScriptContext_Enable();
+    DestroyTask(taskId);
+}
+
+void RemoteSocial_WaitCard(void)
+{
+    u8 taskId = CreateTask(Task_WaitCard, 80);
+
+    gTasks[taskId].data[0] = 0;
+}
+
+void RemoteSocial_ShowCard(void)
+{
+    memset(&sCardView, 0, sizeof(sCardView));
+    memcpy(&sCardView, sCardIn, CARD_BYTES);
+    sCardSession = 0;
+    CleanupOverworldWindowsAndTilemaps();
+    ShowRemoteTrainerCard(&sCardView, CB2_ReturnToFieldContinueScriptPlayMapMusic);
 }
