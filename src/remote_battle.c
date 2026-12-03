@@ -53,7 +53,7 @@ static void CB2_RemoteBattleDone(void);
 #define CHUNK_BYTES         6
 #define CHUNK_COUNT         ((PAYLOAD_BYTES + CHUNK_BYTES - 1) / CHUNK_BYTES)
 
-#define CHUNK_PERIOD_FRAMES     4       // steady state: one chunk per 4 frames (a late arrival is caught within about 5 s)
+#define CHUNK_PERIOD_FRAMES     12      // steady state: one chunk per 12 frames (the narrow link is for walking; a late arrival is caught within about 15 s)
 #define CHUNK_BURST_FRAMES      2       // after a change: one chunk per 2 frames, a full cycle in about 2.5 s
 #define CHUNK_BURST_CYCLES      3       // how many cycles are sent that fast
 #define STAGE_IDLE_FRAMES       180     // an unfinished team nobody is still sending is dropped
