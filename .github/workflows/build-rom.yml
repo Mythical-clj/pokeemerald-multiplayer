@@ -41,6 +41,41 @@ jobs:
       - name: Checksum
         run: sha1sum pokeemerald.gba | tee build-sha1.txt
 
+      # A cart with no battery and no real flash save chip (a "repro" cart such
+      # as the AGB-02 / JS28F128 ones) cannot run the stock Emerald save code.
+      # Convert the flash save to SRAM, then to "batteryless" (the save is kept
+      # in the ROM chip and written back after every in-game save).
+      - name: Batteryless ROM for repro carts
+        run: |
+          set -x
+          ls -l pokeemerald.gba
+          mkdir -p repro && cd repro
+          git clone --depth 1 https://github.com/bbsan2k/Flash1M_Repro_SRAM_Patcher sram
+          git clone --depth 1 https://github.com/metroid-maniac/gba-auto-batteryless-patcher bl
+          (cd sram && git rev-parse HEAD && cmake . && cmake --build . --target Flash1M_Repro_SRAM_Patcher)
+          (cd bl && git rev-parse HEAD && gcc -O1 -o patcher patcher.c)
+          cp ../pokeemerald.gba emerald.gba
+          ./sram/Flash1M_Repro_SRAM_Patcher emerald.gba | tee sram.log
+          ls -l
+          out=$(ls | grep -i 'emerald.*\.gba' | grep -v '^emerald.gba$' | head -1)
+          echo "SRAM patched file: $out"
+          cp "$out" stage.gba
+          echo 0 | ./bl/patcher stage.gba | tee bl.log
+          ls -l
+          cp stage_auto.gba ../pokeemerald-multiplayer-batteryless.gba
+          cd ..
+          ls -l pokeemerald.gba pokeemerald-multiplayer-batteryless.gba
+          sz=$(stat -c %s pokeemerald-multiplayer-batteryless.gba)
+          echo "patched size $sz bytes (cart chip holds 16777216)"
+          test "$sz" -le 16777216
+          sha1sum pokeemerald-multiplayer-batteryless.gba
+
+      - name: Upload batteryless ROM
+        uses: actions/upload-artifact@v4
+        with:
+          name: pokeemerald-multiplayer-batteryless
+          path: pokeemerald-multiplayer-batteryless.gba
+
       - name: Upload ROM and symbols
         uses: actions/upload-artifact@v4
         with:
