@@ -41,11 +41,6 @@ static u8 HandleReplaceSector(u16, const struct SaveSectorLocation *);
  * See SECTOR_ID_* constants in save.h
  */
 
-#ifdef REPRO_SAVE_64K
-#define SLOT2_SECTORS 0
-#else
-#define SLOT2_SECTORS NUM_SECTORS_PER_SLOT
-#endif
 #define SAVEBLOCK_CHUNK(structure, chunkNum)                                   \
 {                                                                              \
     chunkNum * SECTOR_DATA_SIZE,                                               \
@@ -560,8 +555,9 @@ static u8 GetSaveValidStatus(const struct SaveSectorLocation *locations)
     validSectorFlags = 0;
     signatureValid = FALSE;
 
+#ifndef REPRO_SAVE_64K
     // Check save slot 2 (there is none in the 64 KiB repro layout)
-    for (i = 0; i < SLOT2_SECTORS; i++)
+    for (i = 0; i < NUM_SECTORS_PER_SLOT; i++)
     {
         ReadFlashSector(i + NUM_SECTORS_PER_SLOT, gReadWriteSector);
         if (gReadWriteSector->signature == SECTOR_SIGNATURE)
@@ -576,6 +572,7 @@ static u8 GetSaveValidStatus(const struct SaveSectorLocation *locations)
         }
     }
 
+#endif
     if (signatureValid)
     {
         if (validSectorFlags == (1 << NUM_SECTORS_PER_SLOT) - 1)
