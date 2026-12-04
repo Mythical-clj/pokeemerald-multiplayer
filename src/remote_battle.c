@@ -909,22 +909,37 @@ static void HandleCompetingStart(u8 slot, const struct StartMessage *msg)
 }
 
 // A ROM address in three bytes (0 = none, or not in the ROM).
+// The speeches are sent as an offset from a fixed script label, not as an
+// absolute ROM address: two builds of the ROM (e.g. a cart with a smaller save
+// layout) have the same data in different places, but the same distance apart.
+extern const u8 *gStdScripts[];
+#define ROM_ADDR_BIAS 0x800000
+
 static u32 UnpackRomAddress(const u8 *b)
 {
     u32 low = b[0] | (b[1] << 8) | (b[2] << 16);
+    u32 address;
 
-    return low != 0 ? (0x08000000u | low) : 0;
+    if (low == 0)
+        return 0;
+    address = (u32)gStdScripts + low - ROM_ADDR_BIAS;
+    return (address >> 24) == 8 ? address : 0;
 }
 
 static void PackRomAddress(const u8 *text, u8 *b)
 {
     u32 address = (u32)text;
+    u32 low = 0;
 
-    if (text == NULL || (address >> 24) != 8)
-        address = 0;
-    b[0] = address & 0xFF;
-    b[1] = (address >> 8) & 0xFF;
-    b[2] = (address >> 16) & 0xFF;
+    if (text != NULL && (address >> 24) == 8)
+    {
+        low = address - (u32)gStdScripts + ROM_ADDR_BIAS;
+        if (low > 0xFFFFFF)
+            low = 0;
+    }
+    b[0] = low & 0xFF;
+    b[1] = (low >> 8) & 0xFF;
+    b[2] = (low >> 16) & 0xFF;
 }
 
 static void HandleStartMessage(u8 slot, const struct StartMessage *msg)
