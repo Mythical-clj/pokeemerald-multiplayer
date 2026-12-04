@@ -119,6 +119,14 @@ void RtcInit(void)
 
     RtcGetRawInfo(&sRtc);
     sErrorStatus = RtcCheckInfo(&sRtc);
+
+    // A chip that answers but reports an error (battery empty / never set, as
+    // on repro carts): its time is not usable, so use the software clock.
+    if (sErrorStatus & RTC_ERR_FLAG_MASK)
+    {
+        sNoChip = TRUE;
+        sErrorStatus = 0;
+    }
 }
 
 u16 RtcGetErrorStatus(void)
