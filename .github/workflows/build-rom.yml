@@ -41,6 +41,24 @@ jobs:
       - name: Checksum
         run: sha1sum pokeemerald.gba | tee build-sha1.txt
 
+      - name: Upload ROM and symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: pokeemerald-multiplayer
+          path: |
+            pokeemerald.gba
+            pokeemerald.map
+            pokeemerald.sym
+            build-sha1.txt
+
+      # The repro cart has one 64 KiB save bank, so rebuild with a one-slot save layout.
+      - name: Rebuild with 64 KiB save layout
+        run: |
+          cp pokeemerald.gba normal.gba
+          make tidy
+          make REPRO_SAVE=1 -j$(nproc) all
+          ls -l pokeemerald.gba
+
       # A cart with no battery and no real flash save chip (a "repro" cart such
       # as the AGB-02 / JS28F128 ones) cannot run the stock Emerald save code.
       # Convert the flash save to SRAM, then to "batteryless" (the save is kept
@@ -95,13 +113,3 @@ jobs:
         with:
           name: pokeemerald-multiplayer-batteryless
           path: pokeemerald-multiplayer-batteryless.gba
-
-      - name: Upload ROM and symbols
-        uses: actions/upload-artifact@v4
-        with:
-          name: pokeemerald-multiplayer
-          path: |
-            pokeemerald.gba
-            pokeemerald.map
-            pokeemerald.sym
-            build-sha1.txt

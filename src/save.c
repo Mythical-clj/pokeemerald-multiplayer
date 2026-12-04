@@ -555,8 +555,8 @@ static u8 GetSaveValidStatus(const struct SaveSectorLocation *locations)
     validSectorFlags = 0;
     signatureValid = FALSE;
 
-    // Check save slot 2
-    for (i = 0; i < NUM_SECTORS_PER_SLOT; i++)
+    // Check save slot 2 (there is none in the 64 KiB repro layout)
+    for (i = 0; i < (NUM_SAVE_SLOTS > 1 ? NUM_SECTORS_PER_SLOT : 0); i++)
     {
         ReadFlashSector(i + NUM_SECTORS_PER_SLOT, gReadWriteSector);
         if (gReadWriteSector->signature == SECTOR_SIGNATURE)
@@ -932,6 +932,9 @@ u32 TryReadSpecialSaveSector(u8 sector, u8 *dst)
 
     if (sector != SECTOR_ID_TRAINER_HILL && sector != SECTOR_ID_RECORDED_BATTLE)
         return SAVE_STATUS_ERROR;
+#ifdef REPRO_SAVE_64K
+    return SAVE_STATUS_ERROR;
+#endif
 
     ReadFlash(sector, 0, (u8 *)&gSaveDataBuffer, SECTOR_SIZE);
     if (*(u32 *)(&gSaveDataBuffer.data[0]) != SPECIAL_SECTOR_SENTINEL)
@@ -955,6 +958,9 @@ u32 TryWriteSpecialSaveSector(u8 sector, u8 *src)
 
     if (sector != SECTOR_ID_TRAINER_HILL && sector != SECTOR_ID_RECORDED_BATTLE)
         return SAVE_STATUS_ERROR;
+#ifdef REPRO_SAVE_64K
+    return SAVE_STATUS_ERROR;
+#endif
 
     savDataBuffer = &gSaveDataBuffer;
     *(u32 *)(savDataBuffer) = SPECIAL_SECTOR_SENTINEL;

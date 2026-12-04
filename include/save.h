@@ -9,7 +9,14 @@
 #define SECTOR_FOOTER_SIZE 128
 #define SECTOR_SIZE (SECTOR_DATA_SIZE + SECTOR_FOOTER_SIZE)
 
+// Repro carts with a single 64 KiB battery-less save chip (no bank switching):
+// one save slot (14 sectors) plus the two Hall of Fame sectors fill it exactly.
+// Trainer Hill / recorded battles have no room and are not saved.
+#ifdef REPRO_SAVE_64K
+#define NUM_SAVE_SLOTS 1
+#else
 #define NUM_SAVE_SLOTS 2
+#endif
 
 // If the sector's signature field is not this value then the sector is either invalid or empty.
 #define SECTOR_SIGNATURE 0x8012025
@@ -23,11 +30,19 @@
 #define SECTOR_ID_PKMN_STORAGE_END   13
 #define NUM_SECTORS_PER_SLOT         14
 // Save Slot 1: 0-13;  Save Slot 2: 14-27
+#ifdef REPRO_SAVE_64K
+#define SECTOR_ID_HOF_1              14
+#define SECTOR_ID_HOF_2              15
+#define SECTOR_ID_TRAINER_HILL       16 // never read or written in this layout
+#define SECTOR_ID_RECORDED_BATTLE    17 // never read or written in this layout
+#define SECTORS_COUNT                16
+#else
 #define SECTOR_ID_HOF_1              28
 #define SECTOR_ID_HOF_2              29
 #define SECTOR_ID_TRAINER_HILL       30
 #define SECTOR_ID_RECORDED_BATTLE    31
 #define SECTORS_COUNT                32
+#endif
 
 #define NUM_SAVEBLOCK1_SECTORS (SECTOR_ID_SAVEBLOCK1_END - SECTOR_ID_SAVEBLOCK1_START + 1)
 #define NUM_SAVEBLOCK2_SECTORS (NUM_SECTORS_PER_SLOT - NUM_SAVEBLOCK1_SECTORS - NUM_PKMN_STORAGE_SECTORS)
