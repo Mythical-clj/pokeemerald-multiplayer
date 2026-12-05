@@ -608,13 +608,7 @@ static void HandlePartyChunk(u8 slot, const struct PartyChunk *chunk)
     sStage.gotCount++;
     if (sStage.gotCount == CHUNK_COUNT)
     {
-        u8 d[8] = {0};
-
         CompleteTeam(&sStage);
-        d[0] = sStage.readyTag;
-        d[1] = sStage.ready;
-        d[2] = slot;
-        RemoteSocial_SendDebug(0xFB, CHUNK_COUNT, d);       // a team arrived whole
         memcpy(peer, &sStage, PAYLOAD_BYTES);
         peer->asmTag = sStage.asmTag;
         peer->readyTag = sStage.readyTag;
@@ -2035,15 +2029,7 @@ void RemoteBattle_Tick(void)
     TickHostStart();
     TickGuest();
     if (sStageSlot != 0 && ++sStageIdle > STAGE_IDLE_FRAMES)
-    {
-        u8 d[8] = {0};
-
-        d[0] = CHUNK_COUNT;
-        d[1] = sStage.asmTag;
-        d[2] = sStageSlot - 1;
-        RemoteSocial_SendDebug(0xFA, sStage.gotCount, d);   // a team that never completed was dropped
         sStageSlot = 0;
-    }
     if (sSendValid && sFrame % (sBurstLeft != 0 ? CHUNK_BURST_FRAMES : CHUNK_PERIOD_FRAMES) == 0)
         SendNextChunk();
     SendPendingAwards();
