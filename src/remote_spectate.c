@@ -103,6 +103,19 @@ static u16 NameTagOf(const u8 *name)
     return tag;
 }
 
+// A watcher that does not know the fighter's name yet (their team has not
+// arrived) asks for "Friend": the fighter answers that too. Watchers only keep
+// what comes from the slot they chose, so a second fight does no harm.
+static bool8 TagIsMine(u16 tag, bool8 low8)
+{
+    u16 mine = NameTagOf(gSaveBlock2Ptr->playerName);
+    u16 friend = NameTagOf(gText_Friend);
+
+    if (low8)
+        return (tag & 0xFF) == (mine & 0xFF) || (tag & 0xFF) == (friend & 0xFF);
+    return tag == mine || tag == friend;
+}
+
 // ---------------------------------------------------------------------------
 // Fighter side
 // ---------------------------------------------------------------------------
@@ -713,7 +726,7 @@ static void HandleJoin(u8 slot, const u8 *data)
 
     if (!RemoteSpectate_Active() || !gMain.inBattle)
         return;
-    if (tag != NameTagOf(gSaveBlock2Ptr->playerName))
+    if (!TagIsMine(tag, FALSE))
         return;
     // Up to four spectators (the other players in a 6-player room), served in turns.
     if (sWatchedUntil[slot] == 0 || now >= sWatchedUntil[slot])
@@ -863,7 +876,7 @@ void RemoteSpectate_HandleRx(u8 slot, const struct RemoteEvent *event)
     }
     if (sub == SUB_SPEC_NEED)
     {
-        if (RemoteSpectate_Active() && gMain.inBattle && b == (NameTagOf(gSaveBlock2Ptr->playerName) & 0xFF))
+        if (RemoteSpectate_Active() && gMain.inBattle && TagIsMine(b, TRUE))
         {
             sWatchedUntil[slot] = now + WATCHED_FRAMES;
             sNeedFirst[slot] = a;
@@ -875,7 +888,7 @@ void RemoteSpectate_HandleRx(u8 slot, const struct RemoteEvent *event)
     }
     if (sub == SUB_SPEC_ACK)
     {
-        if (RemoteSpectate_Active() && gMain.inBattle && b == (NameTagOf(gSaveBlock2Ptr->playerName) & 0xFF))
+        if (RemoteSpectate_Active() && gMain.inBattle && TagIsMine(b, TRUE))
         {
             sWatchedUntil[slot] = now + WATCHED_FRAMES;
             if (a != 0)
