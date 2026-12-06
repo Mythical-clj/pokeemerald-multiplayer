@@ -75,8 +75,8 @@ static void CB2_RemoteBattleDone(void);
 #define GUEST_PENDING_FRAMES    1200     // how long the guest waits for a moment to join
 #define INVITE_FRAMES           600      // 10 s to answer "Join?" (the host waits 20 s)
 #define REMOTE_WAIT_FRAMES      5400    // (kept for reference) old fixed wait
-#define LINK_DEAD_FRAMES        3600    // nothing heard from the other game for 60 s: contact lost
-#define DEADLOCK_FRAMES         3600    // both games wait for each other, all acked, for 60 s
+#define LINK_DEAD_FRAMES        7200    // nothing heard from the other game for 2 minutes: contact lost, the AI takes over
+#define DEADLOCK_FRAMES         7200    // both games wait for each other, all acked, for 2 minutes
 #define LINK_QUIET_FRAMES       600     // 10 s without news: say so on screen
 
 #define ROLE_NONE   0
@@ -1020,7 +1020,7 @@ static void HandleSyncMessage(const struct SyncMessage *msg)
         u8 slot = turn % HASH_TURNS;
 
         // The games may have drifted apart; the other player's choices are
-        // still waited for (the AI only takes over after a minute without
+        // still waited for (the AI only takes over after two minutes without
         // any contact), so a difference alone changes nothing.
         if (sHashUsed[slot] && sHashTurn[slot] == turn
          && sHashValue[slot] != (msg->data[1] | (msg->data[2] << 8)))

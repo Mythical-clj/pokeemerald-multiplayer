@@ -310,19 +310,21 @@ void BattleAI_HandleItemUseBeforeAISetup(u8 defaultScoreMoves)
     BattleAI_SetupAIData(defaultScoreMoves);
 }
 
-// A little smarter than the stock trainers, using only scripts the game
-// already has: every trainer avoids useless moves and takes a knockout when
-// it has one; the ones that already weigh move value also watch their HP;
-// gym leaders, the Elite Four and the champion also open with setup moves.
+// Much smarter than the stock trainers, using only scripts and rules the game
+// already has (their teams are untouched): every trainer avoids useless
+// moves, takes a knockout when it has one, weighs move value, watches its HP
+// and opens with setup moves; gym leaders, the Elite Four and the champion
+// also pass boosts along. The switching rules in battle_ai_switch_items.c are
+// followed more reliably (always out of an immune matchup, often out of a bad
+// one, always into a mon that absorbs the move).
 static u32 RaiseTrainerAi(u32 flags, u16 trainerId)
 {
     u8 class = gTrainers[trainerId].trainerClass;
 
-    flags |= AI_SCRIPT_CHECK_BAD_MOVE | AI_SCRIPT_TRY_TO_FAINT;
-    if (flags & AI_SCRIPT_CHECK_VIABILITY)
-        flags |= AI_SCRIPT_HP_AWARE;
+    flags |= AI_SCRIPT_CHECK_BAD_MOVE | AI_SCRIPT_TRY_TO_FAINT | AI_SCRIPT_CHECK_VIABILITY
+           | AI_SCRIPT_HP_AWARE | AI_SCRIPT_SETUP_FIRST_TURN;
     if (class == TRAINER_CLASS_LEADER || class == TRAINER_CLASS_ELITE_FOUR || class == TRAINER_CLASS_CHAMPION)
-        flags |= AI_SCRIPT_CHECK_VIABILITY | AI_SCRIPT_HP_AWARE | AI_SCRIPT_SETUP_FIRST_TURN;
+        flags |= AI_SCRIPT_PREFER_BATON_PASS;
     return flags;
 }
 

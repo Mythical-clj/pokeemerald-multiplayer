@@ -203,7 +203,7 @@ static bool8 FindMonThatAbsorbsOpponentsMove(void)
         else
             monAbility = gSpeciesInfo[species].abilities[0];
 
-        if (absorbingTypeAbility == monAbility && AiRandom() & 1)
+        if (absorbingTypeAbility == monAbility)
         {
             // we found a mon.
             *(gBattleStruct->AI_monToSwitchIntoId + gActiveBattler) = i;
@@ -518,8 +518,8 @@ static bool8 ShouldSwitch(void)
         return FALSE;
     if (AreStatsRaised())
         return FALSE;
-    if (FindMonWithFlagsAndSuperEffective(MOVE_RESULT_DOESNT_AFFECT_FOE, 2)
-        || FindMonWithFlagsAndSuperEffective(MOVE_RESULT_NOT_VERY_EFFECTIVE, 3))
+    if (FindMonWithFlagsAndSuperEffective(MOVE_RESULT_DOESNT_AFFECT_FOE, 1)
+        || FindMonWithFlagsAndSuperEffective(MOVE_RESULT_NOT_VERY_EFFECTIVE, 2))
         return TRUE;
 
     return FALSE;
