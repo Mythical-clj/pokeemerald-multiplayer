@@ -283,6 +283,35 @@ static const u16 sIgnoredPowerfulMoveEffects[] =
     IGNORED_MOVES_END
 };
 
+// Puts a trainer's own items (or, with none, the one found on its route) into
+// the pool the AI draws from. Both opponents of a double fight add theirs.
+static void AddTrainerItems(u16 trainerId)
+{
+    s32 i;
+    bool8 any = FALSE;
+
+    for (i = 0; i < MAX_TRAINER_ITEMS; i++)
+    {
+        if (gTrainers[trainerId].items[i] != ITEM_NONE)
+        {
+            any = TRUE;
+            if (BATTLE_HISTORY->itemsNo < MAX_TRAINER_ITEMS)
+                BATTLE_HISTORY->trainerItems[BATTLE_HISTORY->itemsNo++] = gTrainers[trainerId].items[i];
+        }
+    }
+    if (any)
+        return;
+    for (i = 0; sTrainerRouteItems[i].trainer != 0xFFFF; i++)
+    {
+        if (sTrainerRouteItems[i].trainer == trainerId)
+        {
+            if (BATTLE_HISTORY->itemsNo < MAX_TRAINER_ITEMS)
+                BATTLE_HISTORY->trainerItems[BATTLE_HISTORY->itemsNo++] = sTrainerRouteItems[i].item;
+            break;
+        }
+    }
+}
+
 void BattleAI_HandleItemUseBeforeAISetup(u8 defaultScoreMoves)
 {
     s32 i;
@@ -299,27 +328,9 @@ void BattleAI_HandleItemUseBeforeAISetup(u8 defaultScoreMoves)
             )
        )
     {
-        for (i = 0; i < MAX_TRAINER_ITEMS; i++)
-        {
-            if (gTrainers[gTrainerBattleOpponent_A].items[i] != ITEM_NONE)
-            {
-                BATTLE_HISTORY->trainerItems[BATTLE_HISTORY->itemsNo] = gTrainers[gTrainerBattleOpponent_A].items[i];
-                BATTLE_HISTORY->itemsNo++;
-            }
-        }
-        // Trainers with no item of their own carry one found on their route.
-        if (BATTLE_HISTORY->itemsNo == 0)
-        {
-            for (i = 0; sTrainerRouteItems[i].trainer != 0xFFFF; i++)
-            {
-                if (sTrainerRouteItems[i].trainer == gTrainerBattleOpponent_A)
-                {
-                    BATTLE_HISTORY->trainerItems[0] = sTrainerRouteItems[i].item;
-                    BATTLE_HISTORY->itemsNo = 1;
-                    break;
-                }
-            }
-        }
+        AddTrainerItems(gTrainerBattleOpponent_A);
+        if (gBattleTypeFlags & BATTLE_TYPE_TWO_OPPONENTS)
+            AddTrainerItems(gTrainerBattleOpponent_B);
     }
 
     BattleAI_SetupAIData(defaultScoreMoves);
