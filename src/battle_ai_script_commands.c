@@ -16,6 +16,8 @@
 #include "constants/battle_move_effects.h"
 #include "constants/items.h"
 #include "constants/moves.h"
+#include "constants/opponents.h"
+#include "data/trainer_route_items.h"
 
 #define AI_ACTION_DONE          (1 << 0)
 #define AI_ACTION_FLEE          (1 << 1)
@@ -303,6 +305,19 @@ void BattleAI_HandleItemUseBeforeAISetup(u8 defaultScoreMoves)
             {
                 BATTLE_HISTORY->trainerItems[BATTLE_HISTORY->itemsNo] = gTrainers[gTrainerBattleOpponent_A].items[i];
                 BATTLE_HISTORY->itemsNo++;
+            }
+        }
+        // Trainers with no item of their own carry one found on their route.
+        if (BATTLE_HISTORY->itemsNo == 0)
+        {
+            for (i = 0; sTrainerRouteItems[i].trainer != 0xFFFF; i++)
+            {
+                if (sTrainerRouteItems[i].trainer == gTrainerBattleOpponent_A)
+                {
+                    BATTLE_HISTORY->trainerItems[0] = sTrainerRouteItems[i].item;
+                    BATTLE_HISTORY->itemsNo = 1;
+                    break;
+                }
             }
         }
     }
