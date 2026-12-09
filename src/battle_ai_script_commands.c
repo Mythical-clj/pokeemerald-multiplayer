@@ -16,8 +16,6 @@
 #include "constants/battle_move_effects.h"
 #include "constants/items.h"
 #include "constants/moves.h"
-#include "constants/opponents.h"
-#include "data/trainer_route_items.h"
 
 #define AI_ACTION_DONE          (1 << 0)
 #define AI_ACTION_FLEE          (1 << 1)
@@ -283,35 +281,6 @@ static const u16 sIgnoredPowerfulMoveEffects[] =
     IGNORED_MOVES_END
 };
 
-// Puts a trainer's own items (or, with none, the one found on its route) into
-// the pool the AI draws from. Both opponents of a double fight add theirs.
-static void AddTrainerItems(u16 trainerId)
-{
-    s32 i;
-    bool8 any = FALSE;
-
-    for (i = 0; i < MAX_TRAINER_ITEMS; i++)
-    {
-        if (gTrainers[trainerId].items[i] != ITEM_NONE)
-        {
-            any = TRUE;
-            if (BATTLE_HISTORY->itemsNo < MAX_TRAINER_ITEMS)
-                BATTLE_HISTORY->trainerItems[BATTLE_HISTORY->itemsNo++] = gTrainers[trainerId].items[i];
-        }
-    }
-    if (any)
-        return;
-    for (i = 0; sTrainerRouteItems[i].trainer != 0xFFFF; i++)
-    {
-        if (sTrainerRouteItems[i].trainer == trainerId)
-        {
-            if (BATTLE_HISTORY->itemsNo < MAX_TRAINER_ITEMS)
-                BATTLE_HISTORY->trainerItems[BATTLE_HISTORY->itemsNo++] = sTrainerRouteItems[i].item;
-            break;
-        }
-    }
-}
-
 void BattleAI_HandleItemUseBeforeAISetup(u8 defaultScoreMoves)
 {
     s32 i;
@@ -324,13 +293,18 @@ void BattleAI_HandleItemUseBeforeAISetup(u8 defaultScoreMoves)
     if ((gBattleTypeFlags & BATTLE_TYPE_TRAINER)
         && !(gBattleTypeFlags & (BATTLE_TYPE_LINK | BATTLE_TYPE_SAFARI | BATTLE_TYPE_BATTLE_TOWER
                                | BATTLE_TYPE_EREADER_TRAINER | BATTLE_TYPE_SECRET_BASE | BATTLE_TYPE_FRONTIER
-                               | BATTLE_TYPE_RECORDED_LINK)
+                               | BATTLE_TYPE_INGAME_PARTNER | BATTLE_TYPE_RECORDED_LINK)
             )
        )
     {
-        AddTrainerItems(gTrainerBattleOpponent_A);
-        if (gBattleTypeFlags & BATTLE_TYPE_TWO_OPPONENTS)
-            AddTrainerItems(gTrainerBattleOpponent_B);
+        for (i = 0; i < MAX_TRAINER_ITEMS; i++)
+        {
+            if (gTrainers[gTrainerBattleOpponent_A].items[i] != ITEM_NONE)
+            {
+                BATTLE_HISTORY->trainerItems[BATTLE_HISTORY->itemsNo] = gTrainers[gTrainerBattleOpponent_A].items[i];
+                BATTLE_HISTORY->itemsNo++;
+            }
+        }
     }
 
     BattleAI_SetupAIData(defaultScoreMoves);

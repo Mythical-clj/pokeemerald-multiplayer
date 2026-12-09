@@ -72,9 +72,6 @@ static EWRAM_DATA bool8 sGameLinkOpen = FALSE;
 static EWRAM_DATA u8 sIdleVBlanks = 0;
 static EWRAM_DATA u8 sGuardTimer = 0;
 static EWRAM_DATA u16 sSilentVBlanks = 0;
-static EWRAM_DATA u16 sNoFrameVBlanks = 0;
-static EWRAM_DATA u32 sDelivered = 0;
-static EWRAM_DATA u32 sLastDelivered = 0;
 static EWRAM_DATA vu32 sIrqCount = 0;
 static EWRAM_DATA u32 sLastIrqCount = 0;
 
@@ -276,7 +273,6 @@ static void DeliverFrame(u8 lane)
             return;
         event.type = (event.type & 0x0F) | (slot << 4);
     }
-    sDelivered++;
     if (!RemotePlayer_PushRx(&event))
         gRemoteSioRxDropped++;
 }
@@ -465,23 +461,6 @@ void RemoteSio_VBlank(void)
 
     // A master that was there and has gone quiet (cable pulled, adapter
     // restarted): arm again so a returning master finds a clean state.
-    // Exchanges are happening but nothing readable has come out of them (the
-    // two ends came up out of step, or the master/slave roles were read too
-    // early): start again from a clean state, as leaving and re-entering the
-    // overworld would.
-    if (sDelivered != sLastDelivered)
-    {
-        sLastDelivered = sDelivered;
-        sNoFrameVBlanks = 0;
-    }
-    else if (sIrqCount != 0 && ++sNoFrameVBlanks >= 300)
-    {
-        sNoFrameVBlanks = 0;
-        StopMaster();
-        ArmSerial();
-        gRemoteSioRearms++;
-    }
-
     if (sIrqCount != sLastIrqCount)
     {
         sLastIrqCount = sIrqCount;
