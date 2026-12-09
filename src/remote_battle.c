@@ -56,7 +56,7 @@ static void CB2_RemoteBattleDone(void);
 #define CHUNK_PERIOD_FRAMES     12      // steady state: one chunk per 12 frames (the narrow link is for walking; a late arrival is caught within about 15 s)
 #define CHUNK_BURST_FRAMES      2       // after a change: one chunk per 2 frames, a full cycle in about 2.5 s
 #define CHUNK_BURST_CYCLES      3       // how many cycles are sent that fast
-#define STAGE_IDLE_FRAMES       180     // an unfinished team nobody is still sending is dropped
+#define STAGE_IDLE_FRAMES       1800    // an unfinished team nobody is still sending is dropped (30 s: the client repeats a chunk only every ~20 s, so gaps of several seconds are normal)
 #define REFRESH_PERIOD_FRAMES   30      // how often the local team is read again
 #define PARTNER_MAX_DISTANCE    12      // tiles (Manhattan) between the players: anyone on screen (a remote sprite only exists in view)
 
