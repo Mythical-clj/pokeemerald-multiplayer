@@ -42,6 +42,7 @@ extern bool8 gRemoteHumanBattle;    // the partner is a person, both games run t
 
 void RemoteBattle_Init(void);
 void RemoteBattle_Tick(void);
+void RemoteBattle_NotePlayerGone(u8 slot);
 void RemoteBattle_HandleRx(const struct RemoteEvent *event);
 
 // Called when a trainer battle is about to start. Returns TRUE when a remote

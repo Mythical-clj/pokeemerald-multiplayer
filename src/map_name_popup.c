@@ -35,6 +35,7 @@ static void LoadMapNamePopUpWindowBg(void);
 
 // EWRAM
 static EWRAM_DATA u8 sPopupTaskId = 0;
+static EWRAM_DATA u8 sPopupText[21] = {0};   // custom banner text (EOS first = show the map name)
 
 // .rodata
 static const u8 sMapPopUp_Table[][960] =
@@ -228,7 +229,7 @@ enum {
 #define tIncomingPopUp data[3]
 #define tPrintTimer    data[4]
 
-void ShowMapNamePopup(void)
+static void StartPopup(void)
 {
     if (FlagGet(FLAG_HIDE_MAP_NAME_POPUP) != TRUE)
     {
@@ -249,6 +250,24 @@ void ShowMapNamePopup(void)
             gTasks[sPopupTaskId].tIncomingPopUp = TRUE;
         }
     }
+}
+
+void ShowMapNamePopup(void)
+{
+    sPopupText[0] = EOS;
+    StartPopup();
+}
+
+// The same banner that slides down on a new route or city, with other text
+// ("<name> joined!"). At most 20 characters.
+void ShowMapNamePopupText(const u8 *text)
+{
+    u8 i;
+
+    for (i = 0; i < sizeof(sPopupText) - 1 && text[i] != EOS; i++)
+        sPopupText[i] = text[i];
+    sPopupText[i] = EOS;
+    StartPopup();
 }
 
 static void Task_MapNamePopUpWindow(u8 taskId)
@@ -339,7 +358,13 @@ static void ShowMapNamePopUpWindow(void)
     u8 x;
     const u8 *mapDisplayHeaderSource;
 
-    if (CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE)
+    if (sPopupText[0] != EOS)
+    {
+        withoutPrefixPtr = &(mapDisplayHeader[3]);
+        StringCopy(withoutPrefixPtr, sPopupText);
+        sPopupText[0] = EOS;
+    }
+    else if (CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE)
     {
         if (gMapHeader.mapLayoutId == LAYOUT_BATTLE_FRONTIER_BATTLE_PYRAMID_TOP)
         {

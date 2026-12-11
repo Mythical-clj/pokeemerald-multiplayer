@@ -32,7 +32,8 @@
 // Queued events at which the remote speeds up to catch up.
 #define HURRY_THRESHOLD         4
 #define SPAWN_RETRY_FRAMES      60
-#define SILENT_DESPAWN_FRAMES   1200    // 20 s without a sign of life (cable pulled, game off): the player is removed
+#define SILENT_DESPAWN_FRAMES   18000   // 5 min without a sign of life: a connected player sends a SYNC every second, and the relay sends LEAVE, so this only catches a pulled cable
+#define SETTLE_SYNC_FRAMES      10      // a SYNC this long after the last step: whoever missed the final step is put right at once
 // Remote players are only created inside this window around the local player.
 #define VIEW_HALF_WIDTH         7
 #define VIEW_HALF_HEIGHT        5
@@ -98,6 +99,7 @@ static EWRAM_DATA u8 sLastMapGroup = 0;
 static EWRAM_DATA u8 sLastMapNum = 0;
 static EWRAM_DATA u16 sFramesSinceSync = 0;
 static EWRAM_DATA u16 sFastSyncLeft = 0;
+static EWRAM_DATA u8 sStillFrames = 0;
 
 #if REMOTE_PLAYER_LOOPBACK
 static EWRAM_DATA struct LoopbackEntry sLoopback[LOOPBACK_RING_LEN] = {0};
@@ -410,6 +412,7 @@ static void TrackPlayer(void)
 
     if (x != sLastPlayerX || y != sLastPlayerY)
     {
+        sStillFrames = 0;
         EmitEvent(REMOTE_EVENT_STEP, player, dir, player->movementActionId);
     }
     else if (dir != sLastPlayerDir || state != sLastAvatarState)
@@ -425,6 +428,15 @@ static void TrackPlayer(void)
 
     if (sFastSyncLeft != 0)
         sFastSyncLeft--;
+    // Stopped: a lost last step would leave the remote a tile off until the
+    // next periodic SYNC. Say where we stand shortly after stopping.
+    if (sStillFrames < 255)
+        sStillFrames++;
+    if (sStillFrames == SETTLE_SYNC_FRAMES)
+    {
+        sFramesSinceSync = 0;
+        EmitEvent(REMOTE_EVENT_SYNC, player, dir, player->movementActionId);
+    }
     if (++sFramesSinceSync >= (sFastSyncLeft != 0 ? MAPCHANGE_SYNC_PERIOD : SYNC_PERIOD_FRAMES))
     {
         sFramesSinceSync = 0;
@@ -536,6 +548,12 @@ static void DespawnSlot(u8 slotId)
     }
     slot->spawned = FALSE;
     slot->objectId = OBJECT_EVENTS_COUNT;
+}
+
+// A friend's sprite is standing in this game's map right now.
+bool8 RemotePlayer_SlotVisible(u8 slot)
+{
+    return slot < REMOTE_MAX_PLAYERS && SlotIsAlive(slot);
 }
 
 bool8 RemotePlayer_SlotIsNear(u8 slot, u8 maxDistance, u8 *gender)
@@ -964,6 +982,7 @@ static void QueueEvent(const struct RemoteEvent *event)
     {
         if (slot->known)
             RemoteSocial_NotePlayerLeft(slotId);
+        RemoteBattle_NotePlayerGone(slotId);
         DespawnSlot(slotId);
         slot->known = FALSE;
         slot->forceResync = TRUE;
@@ -973,6 +992,11 @@ static void QueueEvent(const struct RemoteEvent *event)
 
     if (kind != REMOTE_EVENT_STEP && kind != REMOTE_EVENT_SYNC && kind != REMOTE_EVENT_TURN)
         return;
+
+    // Somebody new: they may not know we are here yet (a cable that came up
+    // after our first SYNC); tell them again for a few seconds.
+    if (!slot->known)
+        sFastSyncLeft = MAPCHANGE_SYNC_FRAMES;
 
     // Every STEP/TURN may arrive twice (redundancy against loss): the second
     // copy has the same sequence number.
@@ -1122,6 +1146,7 @@ void RemotePlayer_Tick(void)
         }
         else if (sSlots[i].known)
         {
+            RemoteBattle_NotePlayerGone(i);
             DespawnSlot(i);
             sSlots[i].known = FALSE;
             sSlots[i].forceResync = TRUE;

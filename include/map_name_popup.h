@@ -8,4 +8,5 @@
 // Exported ROM declarations
 void HideMapNamePopUpWindow(void);
 void ShowMapNamePopup(void);
+void ShowMapNamePopupText(const u8 *text);
 #endif //GUARD_MAP_NAME_POPUP_H

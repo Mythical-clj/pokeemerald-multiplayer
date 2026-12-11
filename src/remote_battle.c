@@ -8,6 +8,7 @@
 #include "data.h"
 #include "load_save.h"
 #include "main.h"
+#include "map_name_popup.h"
 #include "menu.h"
 #include "text.h"
 #include "window.h"
@@ -56,7 +57,7 @@ static void CB2_RemoteBattleDone(void);
 #define CHUNK_PERIOD_FRAMES     12      // steady state: one chunk per 12 frames (the narrow link is for walking; a late arrival is caught within about 15 s)
 #define CHUNK_BURST_FRAMES      2       // after a change: one chunk per 2 frames, a full cycle in about 2.5 s
 #define CHUNK_BURST_CYCLES      3       // how many cycles are sent that fast
-#define STAGE_IDLE_FRAMES       180     // an unfinished team nobody is still sending is dropped
+#define STAGE_IDLE_FRAMES       1800    // an unfinished team nobody is still sending is dropped (30 s: the client repeats a chunk only every ~20 s, so gaps of several seconds are normal)
 #define REFRESH_PERIOD_FRAMES   30      // how often the local team is read again
 #define PARTNER_MAX_DISTANCE    12      // tiles (Manhattan) between the players: anyone on screen (a remote sprite only exists in view)
 
@@ -546,6 +547,49 @@ static void QueueAward(struct Pokemon *mon, u32 before)
 // Receiving
 // ---------------------------------------------------------------------------
 
+// "<name> joined!" banner: once per friend, when their team (and so their name)
+// has fully arrived. Shown when the overworld is free to take it.
+static EWRAM_DATA u8 sJoinSeen[REMOTE_MAX_PLAYERS] = {0};
+static EWRAM_DATA u8 sJoinPending[REMOTE_MAX_PLAYERS] = {0};
+static const u8 sText_JoinedSuffix[] = _(" joined!");
+static const u8 sText_JoinedPlain[] = _("Player joined!");
+
+void RemoteBattle_NotePlayerGone(u8 slot)
+{
+    if (slot < REMOTE_MAX_PLAYERS)
+    {
+        sJoinSeen[slot] = FALSE;
+        sJoinPending[slot] = FALSE;
+    }
+}
+
+static void TickJoinBanner(void)
+{
+    u8 i;
+    u8 text[21];
+
+    if (gMain.inBattle || gMain.callback2 != CB2_Overworld || ArePlayerFieldControlsLocked())
+        return;
+    for (i = 0; i < REMOTE_MAX_PLAYERS; i++)
+    {
+        if (!sJoinPending[i] || !RemotePlayer_SlotVisible(i))
+            continue;
+        sJoinPending[i] = FALSE;
+        if (sPeers[i].name[0] != EOS)
+        {
+            StringCopyN(text, sPeers[i].name, NAME_BYTES);
+            text[NAME_BYTES] = EOS;
+            StringAppend(text, sText_JoinedSuffix);
+        }
+        else
+        {
+            StringCopy(text, sText_JoinedPlain);
+        }
+        ShowMapNamePopupText(text);
+        return;     // one banner at a time; the next friend's comes on a later frame
+    }
+}
+
 static void CompleteTeam(struct PeerTeam *peer)
 {
     u8 i;
@@ -614,6 +658,11 @@ static void HandlePartyChunk(u8 slot, const struct PartyChunk *chunk)
         peer->readyTag = sStage.readyTag;
         peer->ready = sStage.ready;
         sStageSlot = 0;
+        if (peer->ready && !sJoinSeen[slot])
+        {
+            sJoinSeen[slot] = TRUE;
+            sJoinPending[slot] = TRUE;
+        }
     }
 }
 
@@ -2028,6 +2077,7 @@ void RemoteBattle_Tick(void)
     }
     TickHostStart();
     TickGuest();
+    TickJoinBanner();
     if (sStageSlot != 0 && ++sStageIdle > STAGE_IDLE_FRAMES)
         sStageSlot = 0;
     if (sSendValid && sFrame % (sBurstLeft != 0 ? CHUNK_BURST_FRAMES : CHUNK_PERIOD_FRAMES) == 0)
